@@ -1,5 +1,4 @@
 import {
-  Fragment,
   useCallback,
   useEffect,
   useMemo,
@@ -694,99 +693,113 @@ export default function App() {
                             Status
                           </th>
                           <th>Instance</th>
-                          <th>Hostname</th>
                           <th>IP</th>
+                          <th>Name</th>
                           <th>Platform</th>
                           <th />
                         </tr>
                       </thead>
-                      <tbody>
-                        {items.map((instance) => (
-                          <Fragment key={instance.instance_id}>
-                            <tr>
-                              <td rowSpan={2} className="align-middle">
-                                <StatusBadge
-                                  status={instance.ping_status}
-                                  lastPing={instance.last_ping}
-                                />
-                              </td>
-                              <td className="font-mono text-xs">
+                      {items.map((instance) => (
+                        <tbody
+                          key={instance.instance_id}
+                          className="group"
+                        >
+                          <tr className="group-hover:bg-base-300">
+                            <td rowSpan={2} className="align-middle">
+                              <StatusBadge
+                                status={instance.ping_status}
+                                lastPing={instance.last_ping}
+                              />
+                            </td>
+                            <td className="text-xs">
+                              <span className="font-mono">
                                 {instance.instance_id}
-                              </td>
-                              <td className="max-w-[12rem] truncate text-xs">
-                                {instance.computer_name ?? "—"}
-                              </td>
-                              <td className="font-mono text-xs">
-                                {instance.ip_address ?? "—"}
-                              </td>
-                              <td
-                                rowSpan={2}
-                                className="max-w-[12rem] truncate align-middle text-xs"
-                              >
-                                {instance.platform_name ??
-                                  instance.platform_type ??
-                                  "—"}
-                              </td>
-                              <td rowSpan={2} className="align-middle">
-                                <div className="flex flex-wrap gap-1">
-                                  <button
-                                    type="button"
-                                    className="btn btn-xs btn-primary"
-                                    disabled={!canConnect}
-                                    title={
-                                      canConnect
-                                        ? "Open a shell on this instance"
-                                        : (check?.headline ?? "Not ready")
-                                    }
-                                    onClick={() =>
-                                      setSession({
-                                        target: instance.instance_id,
-                                        label:
-                                          instance.computer_name ??
-                                          instance.instance_id,
-                                      })
-                                    }
-                                  >
-                                    <Icon name="terminal" className="size-3" />
-                                    Connect
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="btn btn-outline btn-xs"
-                                    disabled={!canConnect}
-                                    title={
-                                      canConnect
-                                        ? "Open this session in your default terminal instead"
-                                        : (check?.headline ?? "Not ready")
-                                    }
-                                    onClick={() =>
-                                      void askConnect(
-                                        instance.instance_id,
+                              </span>
+                              {instance.computer_name && (
+                                <span className="ml-2 text-base-content/60">
+                                  ({instance.computer_name})
+                                </span>
+                              )}
+                            </td>
+                            <td className="font-mono text-xs">
+                              {instance.ip_address ?? "—"}
+                            </td>
+                            <td className="max-w-[10rem] truncate text-xs">
+                              {nameOf(instance) ?? (
+                                <span className="text-base-content/40">
+                                  —
+                                </span>
+                              )}
+                            </td>
+                            <td
+                              rowSpan={2}
+                              className="max-w-[12rem] truncate align-middle text-xs"
+                            >
+                              {instance.platform_name ??
+                                instance.platform_type ??
+                                "—"}
+                            </td>
+                            <td rowSpan={2} className="align-middle">
+                              <div className="flex flex-wrap gap-1">
+                                <button
+                                  type="button"
+                                  className="btn btn-xs btn-primary"
+                                  disabled={!canConnect}
+                                  title={
+                                    canConnect
+                                      ? "Open a shell on this instance"
+                                      : (check?.headline ?? "Not ready")
+                                  }
+                                  onClick={() =>
+                                    setSession({
+                                      target: instance.instance_id,
+                                      label:
                                         instance.computer_name ??
-                                          instance.instance_id,
-                                      )
-                                    }
-                                  >
-                                    <Icon
-                                      name="externalLink"
-                                      className="size-3"
-                                    />
-                                    Terminal
-                                  </button>
-                                </div>
-                              </td>
-                            </tr>
-                            <tr>
-                              <td colSpan={3} className="align-middle">
-                                <TagList
-                                  tags={instance.tags}
-                                  onTagClick={filterByTag}
-                                />
-                              </td>
-                            </tr>
-                          </Fragment>
-                        ))}
-                      </tbody>
+                                        instance.instance_id,
+                                    })
+                                  }
+                                >
+                                  <Icon name="terminal" className="size-3" />
+                                  Connect
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-outline btn-xs"
+                                  disabled={!canConnect}
+                                  title={
+                                    canConnect
+                                      ? "Open this session in your default terminal instead"
+                                      : (check?.headline ?? "Not ready")
+                                  }
+                                  onClick={() =>
+                                    void askConnect(
+                                      instance.instance_id,
+                                      instance.computer_name ??
+                                        instance.instance_id,
+                                    )
+                                  }
+                                >
+                                  <Icon
+                                    name="externalLink"
+                                    className="size-3"
+                                  />
+                                  Terminal
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                          <tr className="group-hover:bg-base-300">
+                            <td colSpan={3} className="align-middle">
+                              <TagList
+                                tags={instance.tags.filter(
+                                  (tag) => !isNameTag(tag),
+                                )}
+                                onTagClick={filterByTag}
+                              />
+                            </td>
+                          </tr>
+                        </tbody>
+                      ))}
                     </table>
                   </div>
                 )}
@@ -1045,6 +1058,14 @@ function mergeById(
   }
 
   return merged;
+}
+
+/** EC2's `Name` tag gets its own column, so it is identified once here and
+ *  filtered out of the tag strip everywhere else. */
+const isNameTag = (tag: InstanceTag) => tag.key.toLowerCase() === "name";
+
+function nameOf(instance: SsmInstance): string | null {
+  return instance.tags.find(isNameTag)?.value ?? null;
 }
 
 function formatTag(tag: InstanceTag): string {
