@@ -458,47 +458,46 @@ export default function App() {
                   )}
                 </div>
 
-                {/* Search, region and refresh share one row; the search field
-                    takes the slack and the whole row wraps instead of
+                {/* One row: the field owns Search and Reset so region and
+                    refresh keep their space, and the whole row is the form so
+                    Enter in the field submits. It wraps as a unit rather than
                     squashing when the window gets narrow. */}
-                <div className="flex flex-wrap items-center gap-2">
-                  <form
-                    className="flex min-w-56 flex-1 items-center gap-1.5"
-                    onSubmit={submitSearch}
-                  >
-                    <label className="input input-sm input-bordered flex min-w-0 flex-1 items-center gap-2">
-                      <Icon
-                        name="search"
-                        className="size-3.5 shrink-0 opacity-60"
-                      />
-                      <input
-                        type="search"
-                        className="min-w-0 grow"
-                        placeholder="Search id, hostname, IP…"
-                        aria-label="Search instances"
-                        value={query}
-                        onChange={(event) => setQuery(event.target.value)}
-                      />
-                    </label>
+                <form
+                  className="flex flex-wrap items-center gap-2"
+                  onSubmit={submitSearch}
+                >
+                  <div className="input input-sm input-bordered flex min-w-72 max-w-full flex-1 items-center gap-1.5 pr-1">
+                    <Icon
+                      name="search"
+                      className="size-3.5 shrink-0 opacity-60"
+                    />
+                    <input
+                      type="search"
+                      className="min-w-0 grow bg-transparent outline-none"
+                      placeholder="Search id, hostname, IP…"
+                      aria-label="Search instances"
+                      value={query}
+                      onChange={(event) => setQuery(event.target.value)}
+                    />
                     <button
                       type="submit"
-                      className="btn btn-sm shrink-0"
+                      className="btn btn-xs shrink-0"
                       disabled={instancesBusy}
+                      title="Search the whole fleet"
                     >
-                      <Icon name="search" className="size-3.5" />
+                      <Icon name="search" className="size-3" />
                       Search
                     </button>
-                    {activeQuery && (
-                      <button
-                        type="button"
-                        className="btn btn-sm shrink-0"
-                        onClick={clearSearch}
-                      >
-                        <Icon name="close" className="size-3.5" />
-                        Clear
-                      </button>
-                    )}
-                  </form>
+                    <button
+                      type="button"
+                      className="btn btn-xs shrink-0"
+                      onClick={clearSearch}
+                      title="Clear the search and return to the full list"
+                    >
+                      <Icon name="close" className="size-3" />
+                      Reset
+                    </button>
+                  </div>
 
                   <select
                     className="select select-bordered select-sm shrink-0"
@@ -521,6 +520,7 @@ export default function App() {
                     className="btn btn-sm shrink-0"
                     onClick={() => setReloadNonce((nonce) => nonce + 1)}
                     disabled={instancesBusy}
+                    title="Reload the current list"
                   >
                     {instancesBusy ? (
                       <span className="loading loading-spinner loading-xs" />
@@ -531,7 +531,7 @@ export default function App() {
                       </>
                     )}
                   </button>
-                </div>
+                </form>
 
                 {instancesError && (
                   <div

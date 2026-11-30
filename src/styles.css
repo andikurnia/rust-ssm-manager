@@ -1,2 +1,9 @@
 @import "tailwindcss";
 @plugin "daisyui";
+
+/* The field supplies its own Reset control, so WebKit's built-in ✕ would be
+   a second, differently-styled clear button next to it. */
+input[type="search"]::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}
