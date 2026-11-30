@@ -38,6 +38,8 @@ pub struct Profile {
     pub sso_start_url: Option<String>,
     pub sso_region: Option<String>,
     pub sso_session: Option<String>,
+    pub sso_account_id: Option<String>,
+    pub sso_role_name: Option<String>,
     pub login_session: Option<String>,
     pub role_arn: Option<String>,
     pub source_profile: Option<String>,
@@ -56,6 +58,8 @@ impl Profile {
             sso_start_url: None,
             sso_region: None,
             sso_session: None,
+            sso_account_id: None,
+            sso_role_name: None,
             login_session: None,
             role_arn: None,
             source_profile: None,
@@ -265,6 +269,8 @@ fn apply_values(profile: &mut Profile, values: &Section) {
     profile.sso_start_url = profile.sso_start_url.take().or_else(|| get("sso_start_url"));
     profile.sso_region = profile.sso_region.take().or_else(|| get("sso_region"));
     profile.sso_session = profile.sso_session.take().or_else(|| get("sso_session"));
+    profile.sso_account_id = profile.sso_account_id.take().or_else(|| get("sso_account_id"));
+    profile.sso_role_name = profile.sso_role_name.take().or_else(|| get("sso_role_name"));
     profile.login_session = profile.login_session.take().or_else(|| get("login_session"));
     profile.role_arn = profile.role_arn.take().or_else(|| get("role_arn"));
     profile.source_profile = profile.source_profile.take().or_else(|| get("source_profile"));
@@ -293,6 +299,14 @@ fn classify(profile: &Profile) -> ProfileKind {
 
 pub fn list() -> Result<Vec<Profile>, String> {
     Ok(build_profiles(&load_files()))
+}
+
+/// The `region` a profile declares, if any.
+pub fn region_of(name: &str) -> Option<String> {
+    build_profiles(&load_files())
+        .into_iter()
+        .find(|profile| profile.name == name)
+        .and_then(|profile| profile.region)
 }
 
 pub fn check(name: &str) -> Result<ProfileCheck, String> {
@@ -542,7 +556,7 @@ fn now_iso() -> String {
     iso_from_epoch(secs)
 }
 
-fn iso_from_epoch(secs: i64) -> String {
+pub(crate) fn iso_from_epoch(secs: i64) -> String {
     let days = secs.div_euclid(86_400);
     let rem = secs.rem_euclid(86_400);
     let (year, month, day) = civil_from_days(days);
@@ -611,7 +625,7 @@ sso_region = eu-west-1
     fn classifies_profiles() {
         let files = ConfigFiles {
             config: parse_ini(
-                "[profile sso]\nsso_session = corp\n[sso-session corp]\nsso_start_url = https://x/start\n[profile role]\nrole_arn = arn:aws:iam::1:role/x\nsource_profile = default\n[profile empty]\nregion = us-east-1\n",
+                "[profile sso]\nsso_session = corp\nsso_account_id = 123456789012\nsso_role_name = Admin\n[sso-session corp]\nsso_start_url = https://x/start\n[profile role]\nrole_arn = arn:aws:iam::1:role/x\nsource_profile = default\n[profile empty]\nregion = us-east-1\n",
             ),
             credentials: parse_ini(
                 "[default]\naws_access_key_id = AKIA\naws_secret_access_key = secret\n",
@@ -627,6 +641,8 @@ sso_region = eu-west-1
         assert_eq!(profiles[0].name, "default");
         let sso = profiles.iter().find(|p| p.name == "sso").unwrap();
         assert_eq!(sso.sso_start_url.as_deref(), Some("https://x/start"));
+        assert_eq!(sso.sso_account_id.as_deref(), Some("123456789012"));
+        assert_eq!(sso.sso_role_name.as_deref(), Some("Admin"));
     }
 
     #[test]

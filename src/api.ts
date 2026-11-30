@@ -15,6 +15,8 @@ export type Profile = {
   sso_start_url: string | null;
   sso_region: string | null;
   sso_session: string | null;
+  sso_account_id: string | null;
+  sso_role_name: string | null;
   login_session: string | null;
   role_arn: string | null;
   source_profile: string | null;
