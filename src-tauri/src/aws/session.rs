@@ -11,6 +11,7 @@ use std::path::PathBuf;
 use serde::Serialize;
 
 use super::client;
+use super::profiles::shell_safe;
 
 const PLUGIN_EXE: &str = "session-manager-plugin";
 const PLUGIN_EXE_WINDOWS: &str = "session-manager-plugin.exe";
@@ -139,6 +140,26 @@ pub fn plugin_args(
 
 pub fn endpoint_url(region: &str) -> String {
     format!("https://ssm.{region}.amazonaws.com")
+}
+
+/// The `aws ssm start-session` command for a terminal the user opens
+/// themselves, as opposed to the PTY we spawn for them.
+///
+/// Guarded by `shell_safe` on every input: this string ends up inside `sh -c`,
+/// `cmd /K` or an AppleScript literal rather than being passed as separate
+/// arguments, so a metacharacter here would be interpreted by a shell.
+pub fn connect_command(profile: &str, region: &str, target: &str) -> Result<String, String> {
+    for (label, value) in [("profile", profile), ("region", region), ("target", target)] {
+        if !shell_safe(value) {
+            return Err(format!(
+                "{label} '{value}' contains characters that are not safe to put in a shell command"
+            ));
+        }
+    }
+
+    Ok(format!(
+        "aws ssm start-session --target {target} --profile {profile} --region {region}"
+    ))
 }
 
 /// Calls `StartSession` for `target` and returns everything the plugin needs.
@@ -279,5 +300,26 @@ mod tests {
             endpoint_url("ap-southeast-3"),
             "https://ssm.ap-southeast-3.amazonaws.com"
         );
+    }
+
+    #[test]
+    fn connect_command_is_formatted_and_shell_safe() {
+        assert_eq!(
+            connect_command("default", "ap-northeast-1", "i-02573cafcfEXAMPLE").unwrap(),
+            "aws ssm start-session --target i-02573cafcfEXAMPLE \
+             --profile default --region ap-northeast-1"
+        );
+
+        // Every input is interpolated into a shell string, so each is checked
+        // and the error names which one failed.
+        let err = connect_command("bad name", "us-east-1", "i-abc").unwrap_err();
+        assert!(err.contains("profile"), "{err}");
+        assert!(err.contains("bad name"), "{err}");
+
+        let err = connect_command("default", "us east 1", "i-abc").unwrap_err();
+        assert!(err.contains("region"), "{err}");
+
+        let err = connect_command("default", "us-east-1", "i-abc; rm -rf /").unwrap_err();
+        assert!(err.contains("target"), "{err}");
     }
 }

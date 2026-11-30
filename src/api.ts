@@ -116,6 +116,24 @@ export const searchInstances = (
 export const runSignIn = (profile: string, onOutput: Channel<ArrayBuffer>) =>
   invoke<string>("run_sign_in", { profile, onOutput });
 
+/** The `aws ssm start-session` command a terminal would run. Pure, so it can
+ *  be shown in the confirmation dialog before anything is launched. */
+export const connectCommand = (
+  profile: string,
+  region: string,
+  target: string,
+) => invoke<string>("connect_command", { profile, region, target });
+
+/** Opens the OS default terminal with that session command.
+ *
+ *  The three identifiers are sent, never the command — Rust rebuilds it from
+ *  the same validated inputs. */
+export const openConnectTerminal = (
+  profile: string,
+  region: string,
+  target: string,
+) => invoke<void>("open_connect_terminal", { profile, region, target });
+
 /** Resolves to the session id once the plugin is running. */
 export const startSession = (
   profile: string,

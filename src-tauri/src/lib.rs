@@ -1,4 +1,5 @@
 pub mod aws;
+pub mod launch;
 pub mod pty;
 
 use aws::instances::{InstancePage, SsmInstance};
@@ -57,6 +58,29 @@ async fn search_instances(
     aws::instances::search(&profile, &region, &query).await
 }
 
+/// The `aws ssm start-session` command for a terminal the user opens
+/// themselves. Pure and I/O-free, so it can be shown in a confirmation dialog
+/// before anything is launched.
+#[tauri::command]
+fn connect_command(profile: String, region: String, target: String) -> Result<String, String> {
+    aws::session::connect_command(&profile, &region, &target)
+}
+
+/// Opens the OS default terminal with that command.
+///
+/// The three identifiers come in, never the command — it is rebuilt here from
+/// the same validated inputs, so this endpoint cannot run something arbitrary.
+#[tauri::command]
+fn open_connect_terminal(profile: String, region: String, target: String) -> Result<(), String> {
+    let command = aws::session::connect_command(&profile, &region, &target)?;
+
+    // The CLI shells out to the plugin, so a missing one is caught here rather
+    // than surfacing as noise in a terminal window.
+    aws::session::find_plugin().ok_or_else(aws::session::plugin_missing_message)?;
+
+    launch::open_default_terminal(&command)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -68,6 +92,8 @@ pub fn run() {
             effective_region,
             list_instances,
             search_instances,
+            connect_command,
+            open_connect_terminal,
             pty::start_session,
             pty::run_sign_in,
             pty::pty_write,

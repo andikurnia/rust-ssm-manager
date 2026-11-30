@@ -34,7 +34,10 @@ matches exactly, so a partial value like `Env=pro` still finds `Env=prod`.
 Clicking a tag runs it as such a query.
 
 **Embedded terminal** — calls `StartSession`, runs `session-manager-plugin`
-in a PTY, and streams the session into an xterm.js pane.
+in a PTY, and streams the session into an xterm.js pane. Every instance also
+offers a **Terminal** button that hands the same session to your operating
+system's default terminal instead, after confirming the exact command it will
+run.
 
 ### Read-only by design
 
@@ -48,6 +51,9 @@ session, not your configuration.
 - The [Session Manager plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html)
   — required to open a session. Probed on `$PATH` and at
   `/usr/local/sessionmanagerplugin/bin/session-manager-plugin`.
+- The AWS CLI — only for the **Terminal** connect option, which runs
+  `aws ssm start-session` in your default terminal. The in-app **Connect**
+  button does not need it.
 - An AWS credential source the SDK can resolve: static keys, SSO, assume-role,
   or `aws login`.
 

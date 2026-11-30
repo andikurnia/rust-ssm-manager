@@ -528,7 +528,7 @@ fn launch_command(profile: &Profile) -> Option<String> {
 }
 
 /// Characters we are willing to interpolate into a shell command.
-fn shell_safe(value: &str) -> bool {
+pub(crate) fn shell_safe(value: &str) -> bool {
     !value.is_empty()
         && value
             .chars()

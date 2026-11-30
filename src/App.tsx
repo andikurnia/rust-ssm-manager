@@ -9,11 +9,13 @@ import {
 
 import {
   checkProfile,
+  connectCommand,
   effectiveRegion,
   getAwsEnv,
   kindLabel,
   listInstances,
   listProfiles,
+  openConnectTerminal,
   searchInstances,
   type AwsEnv,
   type InstanceTag,
@@ -56,6 +58,11 @@ const ICONS = {
     "M12 17h.01",
   ],
   minusCircle: ["M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0", "M8 12h8"],
+  externalLink: [
+    "M15 3h6v6",
+    "M10 14 21 3",
+    "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6",
+  ],
 } as const;
 
 type IconName = keyof typeof ICONS;
@@ -126,6 +133,14 @@ export default function App() {
   const [activeQuery, setActiveQuery] = useState("");
   const [session, setSession] = useState<ActiveSession | null>(null);
   const [signIn, setSignIn] = useState<string | null>(null);
+  /** Instance whose terminal launch is awaiting confirmation. */
+  const [pendingConnect, setPendingConnect] = useState<{
+    target: string;
+    label: string;
+    command: string;
+  } | null>(null);
+  const [connectBusy, setConnectBusy] = useState(false);
+  const [connectError, setConnectError] = useState<string | null>(null);
   /** Bumped to make the readiness check run again without changing profile. */
   const [checkNonce, setCheckNonce] = useState(0);
 
@@ -167,6 +182,8 @@ export default function App() {
     setRegionChoice(null);
     setSession(null);
     setSignIn(null);
+    setPendingConnect(null);
+    setConnectError(null);
     setQuery("");
     setActiveQuery("");
   }, [selected]);
@@ -280,6 +297,34 @@ export default function App() {
     () => setCheckNonce((nonce) => nonce + 1),
     [],
   );
+
+  /** Resolves the command first, so the dialog shows exactly what will run. */
+  const askConnect = async (target: string, label: string) => {
+    if (!selected || !region) return;
+
+    setConnectError(null);
+    try {
+      const command = await connectCommand(selected, region, target);
+      setPendingConnect({ target, label, command });
+    } catch (cause) {
+      setError(String(cause));
+    }
+  };
+
+  const confirmConnect = async () => {
+    if (!pendingConnect || !selected || !region) return;
+
+    setConnectBusy(true);
+    setConnectError(null);
+    try {
+      await openConnectTerminal(selected, region, pendingConnect.target);
+      setPendingConnect(null);
+    } catch (cause) {
+      setConnectError(String(cause));
+    } finally {
+      setConnectBusy(false);
+    }
+  };
 
   const regionOptions = useMemo(() => {
     const options = new Set(COMMON_REGIONS);
@@ -683,27 +728,52 @@ export default function App() {
                                   "—"}
                               </td>
                               <td rowSpan={2} className="align-middle">
-                                <button
-                                  type="button"
-                                  className="btn btn-xs btn-primary"
-                                  disabled={!canConnect}
-                                  title={
-                                    canConnect
-                                      ? "Open a shell on this instance"
-                                      : (check?.headline ?? "Not ready")
-                                  }
-                                  onClick={() =>
-                                    setSession({
-                                      target: instance.instance_id,
-                                      label:
-                                        instance.computer_name ??
+                                <div className="flex flex-wrap gap-1">
+                                  <button
+                                    type="button"
+                                    className="btn btn-xs btn-primary"
+                                    disabled={!canConnect}
+                                    title={
+                                      canConnect
+                                        ? "Open a shell on this instance"
+                                        : (check?.headline ?? "Not ready")
+                                    }
+                                    onClick={() =>
+                                      setSession({
+                                        target: instance.instance_id,
+                                        label:
+                                          instance.computer_name ??
+                                          instance.instance_id,
+                                      })
+                                    }
+                                  >
+                                    <Icon name="terminal" className="size-3" />
+                                    Connect
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="btn btn-outline btn-xs"
+                                    disabled={!canConnect}
+                                    title={
+                                      canConnect
+                                        ? "Open this session in your default terminal instead"
+                                        : (check?.headline ?? "Not ready")
+                                    }
+                                    onClick={() =>
+                                      void askConnect(
                                         instance.instance_id,
-                                    })
-                                  }
-                                >
-                                  <Icon name="terminal" className="size-3" />
-                                  Connect
-                                </button>
+                                        instance.computer_name ??
+                                          instance.instance_id,
+                                      )
+                                    }
+                                  >
+                                    <Icon
+                                      name="externalLink"
+                                      className="size-3"
+                                    />
+                                    Terminal
+                                  </button>
+                                </div>
                               </td>
                             </tr>
                             <tr>
@@ -813,6 +883,73 @@ export default function App() {
               profile={signIn}
               onEnded={() => recheck()}
             />
+          </div>
+        </div>
+      )}
+
+      {/* Confirmation before anything leaves the app: this hands the command
+          to another application, so the user sees exactly what will run. */}
+      {pendingConnect && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black/50"
+            aria-hidden="true"
+            onClick={() => {
+              if (!connectBusy) setPendingConnect(null);
+            }}
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Connect in your default terminal"
+            className="relative w-full max-w-md rounded-box border border-base-300 bg-base-100 p-5 shadow-xl"
+          >
+            <h3 className="text-base font-semibold">
+              Connect in your default terminal?
+            </h3>
+            <p className="mt-2 text-sm text-base-content/70">
+              This starts the terminal application your operating system has set
+              as default, and runs:
+            </p>
+            <pre className="mt-2 overflow-x-auto rounded-box bg-base-200 p-3 text-left font-mono text-sm">
+              {pendingConnect.command}
+            </pre>
+            <p className="mt-2 text-xs text-base-content/60">
+              The session runs outside this app — closing the terminal ends it.
+            </p>
+
+            {connectError && (
+              <div
+                role="alert"
+                className="alert alert-error alert-soft mt-3 text-sm"
+              >
+                <span>{connectError}</span>
+              </div>
+            )}
+
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => setPendingConnect(null)}
+                disabled={connectBusy}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => void confirmConnect()}
+                disabled={connectBusy}
+              >
+                {connectBusy ? (
+                  <span className="loading loading-spinner loading-xs" />
+                ) : (
+                  <Icon name="externalLink" className="size-4" />
+                )}
+                Open terminal
+              </button>
+            </div>
           </div>
         </div>
       )}
