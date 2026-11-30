@@ -31,6 +31,64 @@ type ActiveSession = { target: string; label: string };
 /** Instances fetched per Load more click; also the API's maximum page size. */
 const PAGE_SIZE = 50;
 
+/** The computer's own timezone, as the webview resolves it. */
+const TIMEZONE =
+  Intl.DateTimeFormat().resolvedOptions().timeZone ?? "local time";
+
+const ICONS = {
+  refresh: ["M21 12a9 9 0 1 1-2.64-6.36L21 8", "M21 3v5h-5"],
+  search: ["M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16z", "m21 21-4.3-4.3"],
+  close: ["M18 6 6 18", "M6 6l12 12"],
+  chevronDown: ["m6 9 6 6 6-6"],
+  terminal: ["M4 17l6-6-6-6", "M12 19h8"],
+} as const;
+
+type IconName = keyof typeof ICONS;
+
+function Icon({
+  name,
+  className = "size-4",
+}: {
+  name: IconName;
+  className?: string;
+}) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {ICONS[name].map((d) => (
+        <path key={d} d={d} />
+      ))}
+    </svg>
+  );
+}
+
+/** Formats an RFC3339 stamp in the computer's own timezone. */
+function formatTimestamp(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+
+  return new Intl.DateTimeFormat(undefined, {
+    dateStyle: "short",
+    timeStyle: "medium",
+  }).format(date);
+}
+
+/** Rust embeds UTC stamps in its note text; rewrite them to local time. */
+function localizeNotes(text: string): string {
+  return text.replace(
+    /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z/g,
+    (stamp) => formatTimestamp(stamp),
+  );
+}
+
 export default function App() {
   const [env, setEnv] = useState<AwsEnv | null>(null);
   const [profiles, setProfiles] = useState<Profile[] | null>(null);
@@ -251,7 +309,10 @@ export default function App() {
             {busy ? (
               <span className="loading loading-spinner loading-xs" />
             ) : (
-              "Refresh"
+              <>
+                <Icon name="refresh" className="size-3.5" />
+                Refresh
+              </>
             )}
           </button>
         </div>
@@ -311,7 +372,7 @@ export default function App() {
                     {check && check.notes.length > 0 && (
                       <ul className="mb-2 ml-4 list-disc space-y-0.5 text-xs">
                         {check.notes.map((note) => (
-                          <li key={note}>{note}</li>
+                          <li key={note}>{localizeNotes(note)}</li>
                         ))}
                       </ul>
                     )}
@@ -381,93 +442,94 @@ export default function App() {
           {profile && region && (
             <div className="card border border-base-300 bg-base-200">
               <div className="card-body gap-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-baseline gap-2">
-                    <h3 className="text-base font-semibold">
-                      Managed instances
-                    </h3>
-                    {items && items.length > 0 && (
-                      <span className="text-xs text-base-content/60">
-                        {activeQuery
-                          ? `${items.length} match${items.length === 1 ? "" : "es"}`
-                          : hasMore
-                            ? `${items.length}+ loaded`
-                            : `${items.length}`}
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <form
-                      className="flex items-center gap-1.5"
-                      onSubmit={submitSearch}
-                    >
-                      <label className="input input-sm input-bordered flex items-center gap-2">
-                        <svg
-                          className="size-3.5 shrink-0 opacity-60"
-                          viewBox="0 0 20 20"
-                          fill="currentColor"
-                          aria-hidden="true"
-                        >
-                          <path
-                            fillRule="evenodd"
-                            d="M9 3.5a5.5 5.5 0 103.4 9.83l2.64 2.64a.75.75 0 101.06-1.06l-2.64-2.64A5.5 5.5 0 009 3.5zM6.5 9a2.5 2.5 0 115 0 2.5 2.5 0 01-5 0z"
-                            clipRule="evenodd"
-                          />
-                        </svg>
-                        <input
-                          type="search"
-                          className="grow"
-                          placeholder="Search id, hostname, IP…"
-                          aria-label="Search instances"
-                          value={query}
-                          onChange={(event) => setQuery(event.target.value)}
-                        />
-                      </label>
-                      <button
-                        type="submit"
-                        className="btn btn-sm"
-                        disabled={instancesBusy}
-                      >
-                        Search
-                      </button>
-                      {activeQuery && (
-                        <button
-                          type="button"
-                          className="btn btn-sm"
-                          onClick={clearSearch}
-                        >
-                          Clear
-                        </button>
-                      )}
-                    </form>
-                    <select
-                      className="select select-bordered select-sm"
-                      aria-label="Region"
-                      value={regionChoice || region || ""}
-                      onChange={(event) =>
-                        setRegionChoice(event.target.value || null)
-                      }
-                    >
-                      <option value="">Auto</option>
-                      {regionOptions.map((option) => (
-                        <option key={option} value={option}>
-                          {option}
-                        </option>
-                      ))}
-                    </select>
+                <div className="flex items-baseline gap-2">
+                  <h3 className="text-base font-semibold">
+                    Managed instances
+                  </h3>
+                  {items && items.length > 0 && (
+                    <span className="text-xs text-base-content/60">
+                      {activeQuery
+                        ? `${items.length} match${items.length === 1 ? "" : "es"}`
+                        : hasMore
+                          ? `${items.length}+ loaded`
+                          : `${items.length}`}
+                    </span>
+                  )}
+                </div>
+
+                {/* Search, region and refresh share one row; the search field
+                    takes the slack and the whole row wraps instead of
+                    squashing when the window gets narrow. */}
+                <div className="flex flex-wrap items-center gap-2">
+                  <form
+                    className="flex min-w-56 flex-1 items-center gap-1.5"
+                    onSubmit={submitSearch}
+                  >
+                    <label className="input input-sm input-bordered flex min-w-0 flex-1 items-center gap-2">
+                      <Icon
+                        name="search"
+                        className="size-3.5 shrink-0 opacity-60"
+                      />
+                      <input
+                        type="search"
+                        className="min-w-0 grow"
+                        placeholder="Search id, hostname, IP…"
+                        aria-label="Search instances"
+                        value={query}
+                        onChange={(event) => setQuery(event.target.value)}
+                      />
+                    </label>
                     <button
-                      type="button"
-                      className="btn btn-sm"
-                      onClick={() => setReloadNonce((nonce) => nonce + 1)}
+                      type="submit"
+                      className="btn btn-sm shrink-0"
                       disabled={instancesBusy}
                     >
-                      {instancesBusy ? (
-                        <span className="loading loading-spinner loading-xs" />
-                      ) : (
-                        "Refresh"
-                      )}
+                      <Icon name="search" className="size-3.5" />
+                      Search
                     </button>
-                  </div>
+                    {activeQuery && (
+                      <button
+                        type="button"
+                        className="btn btn-sm shrink-0"
+                        onClick={clearSearch}
+                      >
+                        <Icon name="close" className="size-3.5" />
+                        Clear
+                      </button>
+                    )}
+                  </form>
+
+                  <select
+                    className="select select-bordered select-sm shrink-0"
+                    aria-label="Region"
+                    value={regionChoice || region || ""}
+                    onChange={(event) =>
+                      setRegionChoice(event.target.value || null)
+                    }
+                  >
+                    <option value="">Auto</option>
+                    {regionOptions.map((option) => (
+                      <option key={option} value={option}>
+                        {option}
+                      </option>
+                    ))}
+                  </select>
+
+                  <button
+                    type="button"
+                    className="btn btn-sm shrink-0"
+                    onClick={() => setReloadNonce((nonce) => nonce + 1)}
+                    disabled={instancesBusy}
+                  >
+                    {instancesBusy ? (
+                      <span className="loading loading-spinner loading-xs" />
+                    ) : (
+                      <>
+                        <Icon name="refresh" className="size-3.5" />
+                        Refresh
+                      </>
+                    )}
+                  </button>
                 </div>
 
                 {instancesError && (
@@ -510,7 +572,9 @@ export default function App() {
                           <th>Hostname</th>
                           <th>IP</th>
                           <th>Platform</th>
-                          <th>Last ping</th>
+                          <th title={`Times shown in ${TIMEZONE}`}>
+                            Last ping
+                          </th>
                           <th />
                         </tr>
                       </thead>
@@ -535,7 +599,9 @@ export default function App() {
                                 "—"}
                             </td>
                             <td className="text-xs">
-                              {instance.last_ping ?? "—"}
+                              {instance.last_ping
+                                ? formatTimestamp(instance.last_ping)
+                                : "—"}
                             </td>
                             <td>
                               <button
@@ -556,6 +622,7 @@ export default function App() {
                                   })
                                 }
                               >
+                                <Icon name="terminal" className="size-3" />
                                 Connect
                               </button>
                             </td>
@@ -577,7 +644,10 @@ export default function App() {
                       {loadingMore ? (
                         <span className="loading loading-spinner loading-xs" />
                       ) : (
-                        `Load more (${PAGE_SIZE} at a time)`
+                        <>
+                          <Icon name="chevronDown" className="size-3.5" />
+                          {`Load more (${PAGE_SIZE} at a time)`}
+                        </>
                       )}
                     </button>
                   </div>
@@ -586,7 +656,8 @@ export default function App() {
                 {items && items.length > 0 && (
                   <p className="text-xs text-base-content/50">
                     SSM-managed nodes only — stopped, terminated and
-                    never-registered EC2 instances are not listed.
+                    never-registered EC2 instances are not listed. Times shown
+                    in <span className="font-mono">{TIMEZONE}</span>.
                   </p>
                 )}
               </div>
@@ -609,6 +680,7 @@ export default function App() {
               className="btn btn-sm"
               onClick={() => setSession(null)}
             >
+              <Icon name="close" className="size-3.5" />
               Close
             </button>
           </div>
@@ -652,18 +724,7 @@ function ProfileMenu({
         <span className="max-w-[9rem] truncate font-mono">
           {active ? active.name : "No profile"}
         </span>
-        <svg
-          className="size-3 opacity-60"
-          viewBox="0 0 20 20"
-          fill="currentColor"
-          aria-hidden="true"
-        >
-          <path
-            fillRule="evenodd"
-            d="M5.23 7.21a.75.75 0 011.06.02L10 11.17l3.71-3.94a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z"
-            clipRule="evenodd"
-          />
-        </svg>
+        <Icon name="chevronDown" className="size-3 opacity-60" />
       </div>
       <ul
         tabIndex={0}
