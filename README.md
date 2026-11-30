@@ -27,7 +27,11 @@ Each check ends with a concrete remediation, e.g.
 **Instance browser** — `DescribeInstanceInformation` for the selected profile
 and region, with hostname, IP, platform, ping status, last ping and EC2 tags.
 Instances arrive one window at a time via **Load more**; search runs in the
-backend so results are complete regardless of how much is loaded.
+backend so results are complete regardless of how much is loaded. A query that
+is a literal `key=value` is handed to AWS as a `tag:` filter instead — two
+calls rather than a full scan — and falls back to the scan when nothing
+matches exactly, so a partial value like `Env=pro` still finds `Env=prod`.
+Clicking a tag runs it as such a query.
 
 **Embedded terminal** — calls `StartSession`, runs `session-manager-plugin`
 in a PTY, and streams the session into an xterm.js pane.

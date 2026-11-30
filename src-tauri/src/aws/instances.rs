@@ -86,12 +86,23 @@ pub async fn page(
 
 /// Every managed node matching `query`.
 ///
-/// The API can only filter on exact values (`InstanceIds`, tags, status), so it
-/// cannot substring-match; instead this drains every page through the SDK
-/// paginator and filters here. The result is therefore complete no matter how
-/// little the UI has loaded so far.
+/// Two paths. A literal `key=value` is filtered by AWS itself as `tag:<key>`,
+/// which costs two calls instead of a full scan. Anything else — including a
+/// partial tag value such as `Env=pro` — drains every page through the SDK
+/// paginator and filters here, so results stay complete no matter how little
+/// the UI has loaded so far.
 pub async fn search(profile: &str, region: &str, query: &str) -> Result<Vec<SsmInstance>, String> {
     let config = client::load(profile, region).await;
+
+    if let Some((key, value)) = parse_tag_query(query) {
+        let by_tag = search_by_tag(profile, &config, key, value).await?;
+        if !by_tag.is_empty() {
+            return Ok(by_tag);
+        }
+        // No exact tag match. Fall through so a partial value still resolves
+        // by substring, exactly as it did before this path existed.
+    }
+
     let ssm = aws_sdk_ssm::Client::new(&config);
 
     let found = ssm
@@ -148,6 +159,65 @@ pub async fn search(profile: &str, region: &str, query: &str) -> Result<Vec<SsmI
     }
 
     Ok(pick(true))
+}
+
+/// A literal `key=value` query, which `DescribeInstanceInformation` can filter
+/// server-side as `tag:<key>`.
+///
+/// Returns `None` for anything that is not a clean tag reference — a bare
+/// value, an empty half, or whitespace inside the key — so those keep taking
+/// the normal substring path.
+fn parse_tag_query(query: &str) -> Option<(&str, &str)> {
+    let (key, value) = query.trim().split_once('=')?;
+    let key = key.trim();
+    let value = value.trim();
+
+    if key.is_empty() || value.is_empty() || key.chars().any(char::is_whitespace) {
+        return None;
+    }
+
+    Some((key, value))
+}
+
+/// One tag lookup instead of a full fleet scan.
+///
+/// AWS documents that tag filters cannot be combined with other filter types,
+/// so this only ever sends the single `tag:<key>` filter.
+async fn search_by_tag(
+    profile: &str,
+    config: &aws_config::SdkConfig,
+    key: &str,
+    value: &str,
+) -> Result<Vec<SsmInstance>, String> {
+    let ssm = aws_sdk_ssm::Client::new(config);
+
+    let filter = aws_sdk_ssm::types::InstanceInformationStringFilter::builder()
+        .key(format!("tag:{key}"))
+        .set_values(Some(vec![value.to_string()]))
+        .build()
+        .map_err(|err| format!("could not build the tag filter: {err}"))?;
+
+    let found = ssm
+        .describe_instance_information()
+        .set_filters(Some(vec![filter]))
+        .into_paginator()
+        .page_size(MAX_PAGE)
+        .items()
+        .send()
+        .collect::<Result<Vec<_>, _>>()
+        .await
+        .map_err(|err| client::explain(profile, &err))?;
+
+    let mut seen = HashSet::new();
+    let mut matched: Vec<SsmInstance> = found
+        .iter()
+        .map(from_sdk)
+        .filter(|instance| seen.insert(instance.instance_id.clone()))
+        .collect();
+
+    attach_tags(config, &mut matched).await;
+
+    Ok(matched)
 }
 
 /// Fills in `tags` for every item from a single bulk EC2 call.
@@ -355,6 +425,20 @@ mod tests {
     #[test]
     fn empty_needle_matches_everything() {
         assert!(is_subsequence("", "anything"));
+    }
+
+    #[test]
+    fn parses_literal_tag_queries() {
+        assert_eq!(parse_tag_query("Env=prod"), Some(("Env", "prod")));
+        assert_eq!(parse_tag_query("  Env = prod  "), Some(("Env", "prod")));
+        assert_eq!(
+            parse_tag_query("Name=web server"),
+            Some(("Name", "web server"))
+        );
+        assert_eq!(parse_tag_query("prod"), None);
+        assert_eq!(parse_tag_query("Env="), None);
+        assert_eq!(parse_tag_query("=prod"), None);
+        assert_eq!(parse_tag_query("two words=x"), None);
     }
 
     #[test]
