@@ -27,6 +27,9 @@ const COMMON_REGIONS = [
 
 type ActiveSession = { target: string; label: string };
 
+/** Rows per page in the instance table. */
+const PAGE_SIZE = 25;
+
 export default function App() {
   const [env, setEnv] = useState<AwsEnv | null>(null);
   const [profiles, setProfiles] = useState<Profile[] | null>(null);
@@ -42,6 +45,7 @@ export default function App() {
   const [instancesBusy, setInstancesBusy] = useState(false);
   const [instancesNonce, setInstancesNonce] = useState(0);
   const [query, setQuery] = useState("");
+  const [page, setPage] = useState(1);
   const [session, setSession] = useState<ActiveSession | null>(null);
 
   const profile = profiles?.find((p) => p.name === selected) ?? null;
@@ -166,6 +170,24 @@ export default function App() {
 
     return instances.filter((instance) => matchesTerms(instance, terms));
   }, [instances, query]);
+
+  // A new search or a different target list starts back at page one.
+  useEffect(() => {
+    setPage(1);
+  }, [query, selected, region]);
+
+  const pageCount = Math.max(
+    1,
+    Math.ceil((visibleInstances?.length ?? 0) / PAGE_SIZE),
+  );
+  // Clamp in render as well, so a list that shrinks past the current page
+  // never leaves us pointing at a page that no longer exists.
+  const currentPage = Math.min(page, pageCount);
+  const pageItems =
+    visibleInstances?.slice(
+      (currentPage - 1) * PAGE_SIZE,
+      currentPage * PAGE_SIZE,
+    ) ?? [];
 
   return (
     <div className="flex min-h-screen flex-col bg-base-100 text-base-content">
@@ -396,7 +418,7 @@ export default function App() {
                     </p>
                   )}
 
-                {visibleInstances && visibleInstances.length > 0 && (
+                {pageItems.length > 0 && (
                   <div className="overflow-x-auto">
                     <table className="table table-sm">
                       <thead>
@@ -411,7 +433,7 @@ export default function App() {
                         </tr>
                       </thead>
                       <tbody>
-                        {visibleInstances.map((instance) => (
+                        {pageItems.map((instance) => (
                           <tr key={instance.instance_id}>
                             <td>
                               <StatusBadge status={instance.ping_status} />
@@ -459,6 +481,30 @@ export default function App() {
                         ))}
                       </tbody>
                     </table>
+                  </div>
+                )}
+
+                {pageCount > 1 && (
+                  <div className="join flex justify-center">
+                    <button
+                      type="button"
+                      className="btn join-item btn-sm"
+                      disabled={currentPage <= 1}
+                      onClick={() => setPage(currentPage - 1)}
+                    >
+                      « Prev
+                    </button>
+                    <span className="btn join-item btn-sm btn-disabled">
+                      Page {currentPage} of {pageCount}
+                    </span>
+                    <button
+                      type="button"
+                      className="btn join-item btn-sm"
+                      disabled={currentPage >= pageCount}
+                      onClick={() => setPage(currentPage + 1)}
+                    >
+                      Next »
+                    </button>
                   </div>
                 )}
 
