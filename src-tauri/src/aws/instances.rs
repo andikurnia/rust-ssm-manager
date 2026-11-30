@@ -1,5 +1,7 @@
 //! Lists the SSM-managed instances a profile can see.
 
+use std::collections::HashSet;
+
 use serde::Serialize;
 
 use super::client;
@@ -24,33 +26,37 @@ pub struct SsmInstance {
 
 /// Every SSM-managed node the profile can see in `region`.
 ///
-/// Paginates on `NextToken` (the API caps a page at 50) so large accounts are
-/// not truncated.
+/// Uses the SDK paginator rather than a hand-rolled `NextToken` loop: the
+/// paginator stops if the service repeats a token, where a manual loop would
+/// spin forever. `page_size` is the API maximum (50).
+///
+/// Nodes registering or deregistering mid-pagination can appear on two pages,
+/// so ids are deduped — the UI keys its rows on `instance_id`.
+///
+/// This is *not* every EC2 instance in the region: stopped, terminated and
+/// never-registered instances are excluded by the API. It can also contain
+/// non-EC2 nodes (`mi-`, IoT, Cloud Connector).
 pub async fn list(profile: &str, region: &str) -> Result<Vec<SsmInstance>, String> {
     let config = client::load(profile, region).await;
     let ssm = aws_sdk_ssm::Client::new(&config);
 
-    let mut instances = Vec::new();
-    let mut next_token: Option<String> = None;
+    let found = ssm
+        .describe_instance_information()
+        .into_paginator()
+        .page_size(50)
+        .items()
+        .send()
+        .collect::<Result<Vec<_>, _>>()
+        .await
+        .map_err(|err| client::explain(profile, &err))?;
 
-    loop {
-        let page = ssm
-            .describe_instance_information()
-            .max_results(50)
-            .set_next_token(next_token)
-            .send()
-            .await
-            .map_err(|err| client::explain(profile, &err))?;
+    let mut seen = HashSet::new();
 
-        instances.extend(page.instance_information_list().iter().map(from_sdk));
-
-        match page.next_token().filter(|token| !token.is_empty()) {
-            Some(token) => next_token = Some(token.to_string()),
-            None => break,
-        }
-    }
-
-    Ok(instances)
+    Ok(found
+        .iter()
+        .map(from_sdk)
+        .filter(|instance| seen.insert(instance.instance_id.clone()))
+        .collect())
 }
 
 fn from_sdk(info: &aws_sdk_ssm::types::InstanceInformation) -> SsmInstance {
