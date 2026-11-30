@@ -652,7 +652,7 @@ export default function App() {
                               </td>
                             </tr>
                             <tr>
-                              <td colSpan={3} className="pt-0">
+                              <td colSpan={3} className="align-middle">
                                 <TagList
                                   tags={instance.tags}
                                   onTagClick={filterByTag}
@@ -831,10 +831,12 @@ function TagList({
   onTagClick: (tag: string) => void;
 }) {
   // Grey and borderless so a page of tags does not shout; hover lifts the
-  // weight to signal that a tag is a filter you can apply.
+  // weight to signal that a tag is a filter you can apply. Badges are sized to
+  // their text — no max width, no ellipsis — and stay single-line so every tag
+  // shares one height and the row centres cleanly.
   const tagClass =
-    "badge badge-ghost badge-xs max-w-[9rem] cursor-pointer truncate " +
-    "font-mono text-base-content/40 hover:font-semibold hover:text-base-content";
+    "badge badge-ghost badge-xs cursor-pointer whitespace-nowrap font-mono " +
+    "text-base-content/40 hover:font-semibold hover:text-base-content";
 
   return (
     <div className="flex flex-wrap items-center gap-1">
@@ -856,7 +858,7 @@ function TagList({
       })}
       {tags.length > 3 && (
         <span
-          className="badge badge-ghost badge-xs max-w-[9rem] truncate text-base-content/40"
+          className="badge badge-ghost badge-xs whitespace-nowrap text-base-content/40"
           title={tags.slice(3).map(formatTag).join(", ")}
         >
           +{tags.length - 3}
