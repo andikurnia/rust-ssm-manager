@@ -602,30 +602,24 @@ export default function App() {
                                   lastPing={instance.last_ping}
                                 />
                               </td>
-                              <td
-                                rowSpan={2}
-                                className="align-middle font-mono text-xs"
-                              >
+                              <td className="font-mono text-xs">
                                 {instance.instance_id}
+                              </td>
+                              <td className="max-w-[12rem] truncate text-xs">
+                                {instance.computer_name ?? "—"}
+                              </td>
+                              <td className="font-mono text-xs">
+                                {instance.ip_address ?? "—"}
                               </td>
                               <td
                                 rowSpan={2}
                                 className="max-w-[12rem] truncate align-middle text-xs"
                               >
-                                {instance.computer_name ?? "—"}
-                              </td>
-                              <td
-                                rowSpan={2}
-                                className="align-middle font-mono text-xs"
-                              >
-                                {instance.ip_address ?? "—"}
-                              </td>
-                              <td className="max-w-[12rem] truncate text-xs">
                                 {instance.platform_name ??
                                   instance.platform_type ??
                                   "—"}
                               </td>
-                              <td>
+                              <td rowSpan={2} className="align-middle">
                                 <button
                                   type="button"
                                   className="btn btn-xs btn-primary"
@@ -650,7 +644,7 @@ export default function App() {
                               </td>
                             </tr>
                             <tr>
-                              <td colSpan={2} className="pt-0">
+                              <td colSpan={3} className="pt-0">
                                 <TagList tags={instance.tags} />
                               </td>
                             </tr>
