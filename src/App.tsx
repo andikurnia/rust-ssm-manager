@@ -186,7 +186,9 @@ export default function App() {
   // One effect owns instance data: it either opens the first window of the
   // browse list or runs a complete server-side search.
   useEffect(() => {
-    if (!selected || !region) {
+    // Nothing is listable until the profile is known to work — fetching with
+    // credentials that cannot authenticate would only produce an error.
+    if (!selected || !region || !check?.ready) {
       setItems(null);
       setCursor(null);
       setHasMore(false);
@@ -238,7 +240,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [selected, region, activeQuery, reloadNonce]);
+  }, [selected, region, check?.ready, activeQuery, reloadNonce]);
 
   useEffect(() => {
     if (!selected) {
@@ -474,7 +476,18 @@ export default function App() {
             </div>
           )}
 
-          {profile && region && (
+          {profile && !check && !error && (
+            <div className="flex flex-col items-center justify-center gap-2 py-8 text-sm text-base-content/60">
+              <span className="loading loading-spinner loading-md" />
+              <span>Checking credentials for {profile.name}…</span>
+            </div>
+          )}
+
+          {profile && check && !check.ready && (
+            <NotReadyCard profile={profile} check={check} />
+          )}
+
+          {profile && region && check?.ready && (
             <div className="card border border-base-300 bg-base-200">
               <div className="card-body gap-3">
                 <div className="flex items-baseline gap-2">
@@ -952,6 +965,45 @@ function Field({
       >
         {text}
       </dd>
+    </div>
+  );
+}
+
+/**
+ * Shown instead of the instance list when a profile cannot authenticate — an
+ * incomplete profile, an expired SSO or `aws login` token, or a broken
+ * assume-role chain. Listing would only return an error, so the space is
+ * spent on the fix instead.
+ */
+function NotReadyCard({
+  profile,
+  check,
+}: {
+  profile: Profile;
+  check: ProfileCheck;
+}) {
+  return (
+    <div className="card border border-base-300 bg-base-200">
+      <div className="card-body items-center gap-3 py-8 text-center">
+        <Icon name="alertTriangle" className="size-8 text-warning" />
+
+        <div className="space-y-1">
+          <h3 className="card-title justify-center">{check.headline}</h3>
+          <p className="max-w-lg text-sm text-base-content/70">
+            <span className="font-mono">{profile.name}</span> is a{" "}
+            <span className="font-mono">{kindLabel[profile.kind]}</span>{" "}
+            profile and cannot authenticate yet, so there is nothing to list.
+          </p>
+        </div>
+
+        {check.notes.length > 0 && (
+          <ul className="ml-4 max-w-lg list-disc space-y-1 text-left text-sm">
+            {check.notes.map((note) => (
+              <li key={note}>{localizeNotes(note)}</li>
+            ))}
+          </ul>
+        )}
+      </div>
     </div>
   );
 }
