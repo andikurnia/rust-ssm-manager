@@ -3,15 +3,27 @@
 //!
 //! ```text
 //! cargo run --example probe
+//! cargo run --example probe -- --plugin
 //! cargo run --example probe -- --instances --profile dev [--region eu-west-1]
 //! ```
 
 use std::env;
 
-use ssm_manager_lib::aws::{client, instances, profiles};
+use ssm_manager_lib::aws::{client, instances, profiles, session};
 
 fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
+
+    if args.iter().any(|arg| arg == "--plugin") {
+        match session::find_plugin() {
+            Some(path) => println!("session-manager-plugin: {}", path.display()),
+            None => {
+                eprintln!("{}", session::plugin_missing_message());
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
 
     if args.iter().any(|arg| arg == "--instances") {
         let Some(profile) = flag_value(&args, "--profile") else {
