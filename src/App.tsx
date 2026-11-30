@@ -594,7 +594,7 @@ export default function App() {
                     />
                     <button
                       type="submit"
-                      className="btn btn-sm shrink-0"
+                      className="btn btn-xs shrink-0"
                       disabled={instancesBusy}
                       title="Search the whole fleet"
                     >
@@ -602,7 +602,7 @@ export default function App() {
                         <span className="loading loading-spinner loading-xs" />
                       ) : (
                         <>
-                          <Icon name="search" className="size-3.5" />
+                          <Icon name="search" className="size-3" />
                           Search
                         </>
                       )}
@@ -692,9 +692,9 @@ export default function App() {
                           <th title="Hover a status to see its last ping time">
                             Status
                           </th>
+                          <th>Name</th>
                           <th>Instance</th>
                           <th>IP</th>
-                          <th>Name</th>
                           <th>Platform</th>
                           <th />
                         </tr>
@@ -711,6 +711,16 @@ export default function App() {
                                 lastPing={instance.last_ping}
                               />
                             </td>
+                            <td
+                              rowSpan={2}
+                              className="max-w-[10rem] truncate align-middle text-xs"
+                            >
+                              {nameOf(instance) ?? (
+                                <span className="text-base-content/40">
+                                  —
+                                </span>
+                              )}
+                            </td>
                             <td className="text-xs">
                               <span className="font-mono">
                                 {instance.instance_id}
@@ -721,15 +731,11 @@ export default function App() {
                                 </span>
                               )}
                             </td>
-                            <td className="font-mono text-xs">
+                            <td
+                              rowSpan={2}
+                              className="align-middle font-mono text-xs"
+                            >
                               {instance.ip_address ?? "—"}
-                            </td>
-                            <td className="max-w-[10rem] truncate text-xs">
-                              {nameOf(instance) ?? (
-                                <span className="text-base-content/40">
-                                  —
-                                </span>
-                              )}
                             </td>
                             <td
                               rowSpan={2}
@@ -789,7 +795,7 @@ export default function App() {
                             </td>
                           </tr>
                           <tr className="group-hover:bg-base-300">
-                            <td colSpan={3} className="align-middle">
+                            <td className="align-middle">
                               <TagList
                                 tags={instance.tags.filter(
                                   (tag) => !isNameTag(tag),
