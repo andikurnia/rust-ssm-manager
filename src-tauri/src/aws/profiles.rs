@@ -331,8 +331,9 @@ pub fn check(name: &str) -> Result<ProfileCheck, String> {
                         notes.push(format!("Access token valid until {}.", token.expires_at));
                     } else {
                         notes.push(format!(
-                            "Access token expired at {}, but the refresh token is present and renews it on the next call.",
-                            token.expires_at
+                            "Access token expired at {}; a refresh token is present and will be \
+                             tried on the next call. If that fails, run `aws login --profile {}`.",
+                            token.expires_at, profile.name
                         ));
                     }
                     token_expires_at = Some(token.expires_at);

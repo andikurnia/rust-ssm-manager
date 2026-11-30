@@ -49,22 +49,25 @@ pub async fn load(profile: &str, region: &str) -> aws_config::SdkConfig {
 /// style already used by the readiness checks.
 pub fn explain<E, R>(profile: &str, err: &SdkError<E, R>) -> String
 where
-    E: ProvideErrorMetadata + std::fmt::Display,
+    E: ProvideErrorMetadata + std::error::Error + 'static,
+    R: std::fmt::Debug + 'static,
 {
-    let (code, message) = match err {
-        SdkError::ServiceError(inner) => (
-            inner.err().code().unwrap_or_default().to_string(),
-            inner.err().message().unwrap_or_default().to_string(),
-        ),
-        other => (String::new(), other.to_string()),
-    };
-
-    let detail = if message.is_empty() {
-        code.clone()
-    } else if code.is_empty() {
-        message.clone()
-    } else {
-        format!("{code}: {message}")
+    let (code, detail) = match err {
+        SdkError::ServiceError(inner) => {
+            let service = inner.err();
+            let code = service.code().unwrap_or_default().to_string();
+            let message = service.message().unwrap_or_default().to_string();
+            let detail = match (code.is_empty(), message.is_empty()) {
+                (true, true) => String::new(),
+                (false, true) => code.clone(),
+                (true, false) => message.clone(),
+                (false, false) => format!("{code}: {message}"),
+            };
+            (code, detail)
+        }
+        // Transport/timeout/construction failures carry the real cause down the
+        // `source()` chain — `Display` alone only says "dispatch failure".
+        other => (String::new(), source_chain(other)),
     };
 
     match code.as_str() {
@@ -93,6 +96,48 @@ where
     }
 }
 
+/// `Display` plus every nested cause, e.g. `an error occurred while loading
+/// credentials: The refresh token has expired`.
+///
+/// `SdkError` and `ConnectorError` only restate the category ("dispatch
+/// failure", "other"); those are dropped so the cause is what the user reads.
+fn source_chain(err: &(dyn std::error::Error + 'static)) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    let mut current = Some(err);
+
+    while let Some(item) = current {
+        let text = item.to_string();
+        if !text.is_empty() && !parts.contains(&text) {
+            parts.push(text);
+        }
+        current = item.source();
+    }
+
+    let cause: Vec<&str> = parts
+        .iter()
+        .map(String::as_str)
+        .filter(|part| !is_category_label(part))
+        .collect();
+
+    if cause.is_empty() {
+        parts.join(": ")
+    } else {
+        cause.join(": ")
+    }
+}
+
+fn is_category_label(text: &str) -> bool {
+    matches!(
+        text,
+        "dispatch failure"
+            | "other"
+            | "response error"
+            | "timeout error"
+            | "construction failure"
+            | "service error"
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -118,5 +163,43 @@ mod tests {
             resolve_region(Some(" us-east-2 "), None, None),
             "us-east-2"
         );
+    }
+
+    #[derive(Debug)]
+    struct Cause(&'static str);
+
+    impl std::fmt::Display for Cause {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            write!(f, "{}", self.0)
+        }
+    }
+
+    impl std::error::Error for Cause {}
+
+    #[derive(Debug)]
+    struct Wrapper(&'static str, Cause);
+
+    impl std::fmt::Display for Wrapper {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            write!(f, "{}", self.0)
+        }
+    }
+
+    impl std::error::Error for Wrapper {
+        fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+            Some(&self.1)
+        }
+    }
+
+    #[test]
+    fn error_chain_keeps_the_cause_not_the_category() {
+        let err = Wrapper("dispatch failure", Cause("connection reset"));
+        assert_eq!(source_chain(&err), "connection reset");
+    }
+
+    #[test]
+    fn error_chain_falls_back_when_everything_is_a_category() {
+        let err = Wrapper("dispatch failure", Cause("other"));
+        assert_eq!(source_chain(&err), "dispatch failure: other");
     }
 }
