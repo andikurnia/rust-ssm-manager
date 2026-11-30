@@ -106,46 +106,48 @@ pub async fn search(profile: &str, region: &str, query: &str) -> Result<Vec<SsmI
 
     let terms = terms(query);
     let mut seen = HashSet::new();
-    let mut candidates: Vec<(SsmInstance, String)> = Vec::new();
+    let mut candidates: Vec<SsmInstance> = Vec::new();
 
     for instance in found.iter().map(from_sdk) {
         // Registrations changing mid-pagination can surface a node twice.
         if seen.insert(instance.instance_id.clone()) {
-            let haystack = searchable(&instance);
-            candidates.push((instance, haystack));
+            candidates.push(instance);
         }
     }
 
-    let mut chosen: Vec<SsmInstance> = if terms.is_empty() {
+    // Tags must exist before matching: a query can be a tag value, so the whole
+    // fleet is tagged here rather than only the rows that survive filtering.
+    attach_tags(&config, &mut candidates).await;
+
+    let haystacks: Vec<String> = candidates.iter().map(searchable).collect();
+
+    let pick = |loose: bool| -> Vec<SsmInstance> {
         candidates
             .iter()
+            .zip(&haystacks)
+            .filter(|(_, haystack)| {
+                terms.iter().all(|term| {
+                    if loose {
+                        is_subsequence(term, haystack)
+                    } else {
+                        haystack.contains(term)
+                    }
+                })
+            })
             .map(|(instance, _)| instance.clone())
             .collect()
-    } else {
-        // Prefer outright substring matches; only fall back to the looser
-        // subsequence rule when nothing contains the query, so `web01` can
-        // still find `web-server-01` without every short query matching
-        // everything.
-        let strict: Vec<SsmInstance> = candidates
-            .iter()
-            .filter(|(_, haystack)| terms.iter().all(|term| haystack.contains(term)))
-            .map(|(instance, _)| instance.clone())
-            .collect();
-
-        if !strict.is_empty() {
-            strict
-        } else {
-            candidates
-                .iter()
-                .filter(|(_, haystack)| terms.iter().all(|term| is_subsequence(term, haystack)))
-                .map(|(instance, _)| instance.clone())
-                .collect()
-        }
     };
 
-    attach_tags(&config, &mut chosen).await;
+    if terms.is_empty() {
+        return Ok(pick(false));
+    }
 
-    Ok(chosen)
+    let strict = pick(false);
+    if !strict.is_empty() {
+        return Ok(strict);
+    }
+
+    Ok(pick(true))
 }
 
 /// Fills in `tags` for every item from a single bulk EC2 call.
@@ -220,18 +222,27 @@ fn terms(query: &str) -> Vec<String> {
 }
 
 fn searchable(instance: &SsmInstance) -> String {
-    [
-        instance.instance_id.as_str(),
-        instance.computer_name.as_deref().unwrap_or(""),
-        instance.ip_address.as_deref().unwrap_or(""),
-        instance.platform_name.as_deref().unwrap_or(""),
-        instance.platform_type.as_deref().unwrap_or(""),
-        instance.platform_version.as_deref().unwrap_or(""),
-        instance.iam_role.as_deref().unwrap_or(""),
-        instance.resource_type.as_deref().unwrap_or(""),
-    ]
-    .join(" ")
-    .to_lowercase()
+    let mut parts = vec![
+        instance.instance_id.clone(),
+        instance.computer_name.clone().unwrap_or_default(),
+        instance.ip_address.clone().unwrap_or_default(),
+        instance.platform_name.clone().unwrap_or_default(),
+        instance.platform_type.clone().unwrap_or_default(),
+        instance.platform_version.clone().unwrap_or_default(),
+        instance.iam_role.clone().unwrap_or_default(),
+        instance.resource_type.clone().unwrap_or_default(),
+    ];
+
+    // `key=value` contains both halves as substrings, so `Env=prod`, `prod`
+    // and `env` all match without needing three separate rules.
+    parts.extend(
+        instance
+            .tags
+            .iter()
+            .map(|tag| format!("{}={}", tag.key, tag.value.as_deref().unwrap_or(""))),
+    );
+
+    parts.join(" ").to_lowercase()
 }
 
 /// `needle`'s characters appear in order inside `haystack`.
@@ -344,6 +355,21 @@ mod tests {
     #[test]
     fn empty_needle_matches_everything() {
         assert!(is_subsequence("", "anything"));
+    }
+
+    #[test]
+    fn haystack_includes_tags_as_key_value() {
+        let mut target = instance("i-abc", "web-01", "10.0.0.5");
+        target.tags.push(InstanceTag {
+            key: "Env".to_string(),
+            value: Some("prod".to_string()),
+        });
+
+        let haystack = searchable(&target);
+
+        assert!(haystack.contains("env=prod"));
+        assert!(haystack.contains("prod"));
+        assert!(haystack.contains("env"));
     }
 
     #[test]

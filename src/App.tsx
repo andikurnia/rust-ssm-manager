@@ -295,6 +295,14 @@ export default function App() {
     setReloadNonce((nonce) => nonce + 1);
   };
 
+  /** Clicking a tag runs it as a search: `key=value` narrows to that tag, and
+   *  trimming it down to just the value still matches. */
+  const filterByTag = (tag: string) => {
+    setQuery(tag);
+    setActiveQuery(tag);
+    setReloadNonce((nonce) => nonce + 1);
+  };
+
   return (
     <div className="flex min-h-screen flex-col bg-base-100 text-base-content">
       <header className="navbar border-b border-base-300 bg-base-200 px-4">
@@ -645,7 +653,10 @@ export default function App() {
                             </tr>
                             <tr>
                               <td colSpan={3} className="pt-0">
-                                <TagList tags={instance.tags} />
+                                <TagList
+                                  tags={instance.tags}
+                                  onTagClick={filterByTag}
+                                />
                               </td>
                             </tr>
                           </Fragment>
@@ -812,25 +823,40 @@ function formatTag(tag: InstanceTag): string {
 }
 
 /** Shows the first few tags and folds the rest into a count. */
-function TagList({ tags }: { tags: InstanceTag[] }) {
+function TagList({
+  tags,
+  onTagClick,
+}: {
+  tags: InstanceTag[];
+  onTagClick: (tag: string) => void;
+}) {
+  // Grey and borderless so a page of tags does not shout; hover lifts the
+  // weight to signal that a tag is a filter you can apply.
+  const tagClass =
+    "badge badge-ghost badge-xs max-w-[9rem] cursor-pointer truncate " +
+    "font-mono text-base-content/40 hover:font-semibold hover:text-base-content";
+
   return (
     <div className="flex flex-wrap items-center gap-1">
       <span className="mr-1 text-xs text-base-content/40">Tags</span>
-      {tags.length === 0 && (
-        <span className="text-base-content/40">—</span>
-      )}
-      {tags.slice(0, 3).map((tag) => (
-        <span
-          key={tag.key}
-          className="badge badge-outline badge-xs max-w-[9rem] truncate font-mono"
-          title={formatTag(tag)}
-        >
-          {formatTag(tag)}
-        </span>
-      ))}
+      {tags.length === 0 && <span className="text-base-content/40">—</span>}
+      {tags.slice(0, 3).map((tag) => {
+        const label = formatTag(tag);
+        return (
+          <button
+            key={tag.key}
+            type="button"
+            className={tagClass}
+            title={`Filter by ${label}`}
+            onClick={() => onTagClick(label)}
+          >
+            {label}
+          </button>
+        );
+      })}
       {tags.length > 3 && (
         <span
-          className="badge badge-outline badge-xs max-w-[9rem] truncate"
+          className="badge badge-ghost badge-xs max-w-[9rem] truncate text-base-content/40"
           title={tags.slice(3).map(formatTag).join(", ")}
         >
           +{tags.length - 3}
