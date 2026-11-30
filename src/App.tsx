@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type FormEvent,
+} from "react";
 
 import {
   checkProfile,
@@ -42,6 +49,13 @@ const ICONS = {
   close: ["M18 6 6 18", "M6 6l12 12"],
   chevronDown: ["m6 9 6 6 6-6"],
   terminal: ["M4 17l6-6-6-6", "M12 19h8"],
+  checkCircle: ["M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0", "m9 12 2 2 4-4"],
+  alertTriangle: [
+    "m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3",
+    "M12 9v4",
+    "M12 17h.01",
+  ],
+  minusCircle: ["M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0", "M8 12h8"],
 } as const;
 
 type IconName = keyof typeof ICONS;
@@ -568,70 +582,79 @@ export default function App() {
                     <table className="table table-sm">
                       <thead>
                         <tr>
-                          <th>Status</th>
+                          <th title="Hover a status to see its last ping time">
+                            Status
+                          </th>
                           <th>Instance</th>
                           <th>Hostname</th>
                           <th>IP</th>
                           <th>Platform</th>
-                          <th>Tags</th>
-                          <th title={`Times shown in ${TIMEZONE}`}>
-                            Last ping
-                          </th>
                           <th />
                         </tr>
                       </thead>
                       <tbody>
                         {items.map((instance) => (
-                          <tr key={instance.instance_id}>
-                            <td>
-                              <StatusBadge status={instance.ping_status} />
-                            </td>
-                            <td className="font-mono text-xs">
-                              {instance.instance_id}
-                            </td>
-                            <td className="max-w-[12rem] truncate text-xs">
-                              {instance.computer_name ?? "—"}
-                            </td>
-                            <td className="font-mono text-xs">
-                              {instance.ip_address ?? "—"}
-                            </td>
-                            <td className="max-w-[12rem] truncate text-xs">
-                              {instance.platform_name ??
-                                instance.platform_type ??
-                                "—"}
-                            </td>
-                            <td className="max-w-[16rem] text-xs">
-                              <TagList tags={instance.tags} />
-                            </td>
-                            <td className="text-xs">
-                              {instance.last_ping
-                                ? formatTimestamp(instance.last_ping)
-                                : "—"}
-                            </td>
-                            <td>
-                              <button
-                                type="button"
-                                className="btn btn-xs btn-primary"
-                                disabled={!canConnect}
-                                title={
-                                  canConnect
-                                    ? "Open a shell on this instance"
-                                    : (check?.headline ?? "Not ready")
-                                }
-                                onClick={() =>
-                                  setSession({
-                                    target: instance.instance_id,
-                                    label:
-                                      instance.computer_name ??
-                                      instance.instance_id,
-                                  })
-                                }
+                          <Fragment key={instance.instance_id}>
+                            <tr>
+                              <td rowSpan={2} className="align-middle">
+                                <StatusBadge
+                                  status={instance.ping_status}
+                                  lastPing={instance.last_ping}
+                                />
+                              </td>
+                              <td
+                                rowSpan={2}
+                                className="align-middle font-mono text-xs"
                               >
-                                <Icon name="terminal" className="size-3" />
-                                Connect
-                              </button>
-                            </td>
-                          </tr>
+                                {instance.instance_id}
+                              </td>
+                              <td
+                                rowSpan={2}
+                                className="max-w-[12rem] truncate align-middle text-xs"
+                              >
+                                {instance.computer_name ?? "—"}
+                              </td>
+                              <td
+                                rowSpan={2}
+                                className="align-middle font-mono text-xs"
+                              >
+                                {instance.ip_address ?? "—"}
+                              </td>
+                              <td className="max-w-[12rem] truncate text-xs">
+                                {instance.platform_name ??
+                                  instance.platform_type ??
+                                  "—"}
+                              </td>
+                              <td>
+                                <button
+                                  type="button"
+                                  className="btn btn-xs btn-primary"
+                                  disabled={!canConnect}
+                                  title={
+                                    canConnect
+                                      ? "Open a shell on this instance"
+                                      : (check?.headline ?? "Not ready")
+                                  }
+                                  onClick={() =>
+                                    setSession({
+                                      target: instance.instance_id,
+                                      label:
+                                        instance.computer_name ??
+                                        instance.instance_id,
+                                    })
+                                  }
+                                >
+                                  <Icon name="terminal" className="size-3" />
+                                  Connect
+                                </button>
+                              </td>
+                            </tr>
+                            <tr>
+                              <td colSpan={2} className="pt-0">
+                                <TagList tags={instance.tags} />
+                              </td>
+                            </tr>
+                          </Fragment>
                         ))}
                       </tbody>
                     </table>
@@ -796,37 +819,40 @@ function formatTag(tag: InstanceTag): string {
 
 /** Shows the first few tags and folds the rest into a count. */
 function TagList({ tags }: { tags: InstanceTag[] }) {
-  if (tags.length === 0) {
-    return <span className="text-base-content/40">—</span>;
-  }
-
-  const shown = tags.slice(0, 3);
-  const rest = tags.slice(shown.length).map(formatTag).join(", ");
-
   return (
     <div className="flex flex-wrap items-center gap-1">
-      {shown.map((tag) => (
+      <span className="mr-1 text-xs text-base-content/40">Tags</span>
+      {tags.length === 0 && (
+        <span className="text-base-content/40">—</span>
+      )}
+      {tags.slice(0, 3).map((tag) => (
         <span
           key={tag.key}
-          className="badge badge-ghost badge-xs max-w-[9rem] truncate font-mono"
+          className="badge badge-outline badge-xs max-w-[9rem] truncate font-mono"
           title={formatTag(tag)}
         >
           {formatTag(tag)}
         </span>
       ))}
-      {rest && (
+      {tags.length > 3 && (
         <span
-          className="badge badge-ghost badge-xs max-w-[9rem] truncate"
-          title={rest}
+          className="badge badge-outline badge-xs max-w-[9rem] truncate"
+          title={tags.slice(3).map(formatTag).join(", ")}
         >
-          +{tags.length - shown.length}
+          +{tags.length - 3}
         </span>
       )}
     </div>
   );
 }
 
-function StatusBadge({ status }: { status: string | null }) {
+function StatusBadge({
+  status,
+  lastPing,
+}: {
+  status: string | null;
+  lastPing: string | null;
+}) {
   const tone =
     status === "Online"
       ? "badge-success"
@@ -834,8 +860,27 @@ function StatusBadge({ status }: { status: string | null }) {
         ? "badge-warning"
         : "badge-ghost";
 
+  const icon =
+    status === "Online"
+      ? "checkCircle"
+      : status === "ConnectionLost"
+        ? "alertTriangle"
+        : "minusCircle";
+
+  // Last ping lives on the status rather than in its own column; hovering the
+  // badge is a much bigger target than a timestamp would be.
   return (
-    <span className={`badge badge-sm ${tone}`}>{status ?? "unknown"}</span>
+    <span
+      className={`badge badge-sm ${tone}`}
+      title={
+        lastPing
+          ? `Last ping ${formatTimestamp(lastPing)}`
+          : "No ping recorded"
+      }
+    >
+      <Icon name={icon} className="size-3" />
+      {status ?? "unknown"}
+    </span>
   );
 }
 
