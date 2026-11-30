@@ -9,6 +9,7 @@ import {
   listProfiles,
   searchInstances,
   type AwsEnv,
+  type InstanceTag,
   type Profile,
   type ProfileCheck,
   type SsmInstance,
@@ -572,6 +573,7 @@ export default function App() {
                           <th>Hostname</th>
                           <th>IP</th>
                           <th>Platform</th>
+                          <th>Tags</th>
                           <th title={`Times shown in ${TIMEZONE}`}>
                             Last ping
                           </th>
@@ -597,6 +599,9 @@ export default function App() {
                               {instance.platform_name ??
                                 instance.platform_type ??
                                 "—"}
+                            </td>
+                            <td className="max-w-[16rem] text-xs">
+                              <TagList tags={instance.tags} />
                             </td>
                             <td className="text-xs">
                               {instance.last_ping
@@ -783,6 +788,42 @@ function mergeById(
   }
 
   return merged;
+}
+
+function formatTag(tag: InstanceTag): string {
+  return tag.value ? `${tag.key}=${tag.value}` : tag.key;
+}
+
+/** Shows the first few tags and folds the rest into a count. */
+function TagList({ tags }: { tags: InstanceTag[] }) {
+  if (tags.length === 0) {
+    return <span className="text-base-content/40">—</span>;
+  }
+
+  const shown = tags.slice(0, 3);
+  const rest = tags.slice(shown.length).map(formatTag).join(", ");
+
+  return (
+    <div className="flex flex-wrap items-center gap-1">
+      {shown.map((tag) => (
+        <span
+          key={tag.key}
+          className="badge badge-ghost badge-xs max-w-[9rem] truncate font-mono"
+          title={formatTag(tag)}
+        >
+          {formatTag(tag)}
+        </span>
+      ))}
+      {rest && (
+        <span
+          className="badge badge-ghost badge-xs max-w-[9rem] truncate"
+          title={rest}
+        >
+          +{tags.length - shown.length}
+        </span>
+      )}
+    </div>
+  );
 }
 
 function StatusBadge({ status }: { status: string | null }) {

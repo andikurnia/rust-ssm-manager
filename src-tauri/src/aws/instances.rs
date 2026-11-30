@@ -1,6 +1,6 @@
 //! Lists the SSM-managed instances a profile can see.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use serde::Serialize;
 
@@ -9,6 +9,15 @@ use super::profiles::iso_from_epoch;
 
 /// API maximum for `MaxResults`.
 pub const MAX_PAGE: i32 = 50;
+
+/// One EC2 tag. Kept separate from the node list because
+/// `DescribeInstanceInformation` returns no tags at all — they come from a
+/// second, EC2-side call.
+#[derive(Serialize, Debug, Clone, PartialEq, Eq)]
+pub struct InstanceTag {
+    pub key: String,
+    pub value: Option<String>,
+}
 
 #[derive(Serialize, Debug, Clone, PartialEq, Eq)]
 pub struct SsmInstance {
@@ -25,6 +34,8 @@ pub struct SsmInstance {
     pub agent_version: Option<String>,
     pub iam_role: Option<String>,
     pub resource_type: Option<String>,
+    /// EC2 tags, looked up once the node list is known.
+    pub tags: Vec<InstanceTag>,
 }
 
 /// One window onto the fleet, with the cursor for the next window.
@@ -56,12 +67,16 @@ pub async fn page(
         .await
         .map_err(|err| client::explain(profile, &err))?;
 
+    let mut items: Vec<SsmInstance> = out
+        .instance_information_list()
+        .iter()
+        .map(from_sdk)
+        .collect();
+
+    attach_tags(&config, &mut items).await;
+
     Ok(InstancePage {
-        items: out
-            .instance_information_list()
-            .iter()
-            .map(from_sdk)
-            .collect(),
+        items,
         next_cursor: out
             .next_token()
             .filter(|token| !token.is_empty())
@@ -101,31 +116,98 @@ pub async fn search(profile: &str, region: &str, query: &str) -> Result<Vec<SsmI
         }
     }
 
-    if terms.is_empty() {
-        return Ok(candidates
-            .into_iter()
-            .map(|(instance, _)| instance)
-            .collect());
+    let mut chosen: Vec<SsmInstance> = if terms.is_empty() {
+        candidates
+            .iter()
+            .map(|(instance, _)| instance.clone())
+            .collect()
+    } else {
+        // Prefer outright substring matches; only fall back to the looser
+        // subsequence rule when nothing contains the query, so `web01` can
+        // still find `web-server-01` without every short query matching
+        // everything.
+        let strict: Vec<SsmInstance> = candidates
+            .iter()
+            .filter(|(_, haystack)| terms.iter().all(|term| haystack.contains(term)))
+            .map(|(instance, _)| instance.clone())
+            .collect();
+
+        if !strict.is_empty() {
+            strict
+        } else {
+            candidates
+                .iter()
+                .filter(|(_, haystack)| terms.iter().all(|term| is_subsequence(term, haystack)))
+                .map(|(instance, _)| instance.clone())
+                .collect()
+        }
+    };
+
+    attach_tags(&config, &mut chosen).await;
+
+    Ok(chosen)
+}
+
+/// Fills in `tags` for every item from a single bulk EC2 call.
+///
+/// Best effort: without `ec2:DescribeTags` the tags simply stay empty rather
+/// than failing a list that is otherwise useful.
+async fn attach_tags(config: &aws_config::SdkConfig, items: &mut [SsmInstance]) {
+    if items.is_empty() {
+        return;
     }
 
-    // Prefer outright substring matches; only fall back to the looser
-    // subsequence rule when nothing contains the query, so `web01` can still
-    // find `web-server-01` without making every short query match everything.
-    let strict: Vec<SsmInstance> = candidates
-        .iter()
-        .filter(|(_, haystack)| terms.iter().all(|term| haystack.contains(term)))
-        .map(|(instance, _)| instance.clone())
-        .collect();
+    let ids: Vec<String> = items.iter().map(|item| item.instance_id.clone()).collect();
+    let mut tags = fetch_tags(config, &ids).await;
 
-    if !strict.is_empty() {
-        return Ok(strict);
+    for item in items.iter_mut() {
+        if let Some(mut found) = tags.remove(&item.instance_id) {
+            sort_tags(&mut found);
+            item.tags = found;
+        }
+    }
+}
+
+/// `DescribeTags` takes the resource ids as one filter value list, so a large
+/// fleet is chunked rather than sent as a single enormous request.
+async fn fetch_tags(
+    config: &aws_config::SdkConfig,
+    ids: &[String],
+) -> HashMap<String, Vec<InstanceTag>> {
+    let mut found: HashMap<String, Vec<InstanceTag>> = HashMap::new();
+    let ec2 = aws_sdk_ec2::Client::new(config);
+
+    for chunk in ids.chunks(200) {
+        let filter = aws_sdk_ec2::types::Filter::builder()
+            .name("resource-id")
+            .set_values(Some(chunk.to_vec()))
+            .build();
+
+        let Ok(page) = ec2
+            .describe_tags()
+            .set_filters(Some(vec![filter]))
+            .send()
+            .await
+        else {
+            return found;
+        };
+
+        for tag in page.tags() {
+            let Some(id) = tag.resource_id() else {
+                continue;
+            };
+            found.entry(id.to_string()).or_default().push(InstanceTag {
+                key: tag.key().unwrap_or_default().to_string(),
+                value: tag.value().map(str::to_string),
+            });
+        }
     }
 
-    Ok(candidates
-        .into_iter()
-        .filter(|(_, haystack)| terms.iter().all(|term| is_subsequence(term, haystack)))
-        .map(|(instance, _)| instance)
-        .collect())
+    found
+}
+
+fn sort_tags(tags: &mut [InstanceTag]) {
+    tags.sort_by(|a, b| a.key.cmp(&b.key));
 }
 
 /// Whitespace-separated, lower-cased query terms. Every term must match.
@@ -186,6 +268,7 @@ fn from_sdk(info: &aws_sdk_ssm::types::InstanceInformation) -> SsmInstance {
         agent_version: opt_str(info.agent_version()),
         iam_role: opt_str(info.iam_role()),
         resource_type: opt_str(info.resource_type().map(|value| value.as_str())),
+        tags: Vec::new(),
     }
 }
 
@@ -213,6 +296,7 @@ mod tests {
             agent_version: None,
             iam_role: None,
             resource_type: Some("EC2Instance".to_string()),
+            tags: Vec::new(),
         }
     }
 
@@ -260,5 +344,28 @@ mod tests {
     #[test]
     fn empty_needle_matches_everything() {
         assert!(is_subsequence("", "anything"));
+    }
+
+    #[test]
+    fn tags_are_sorted_by_key() {
+        let mut tags = vec![
+            InstanceTag {
+                key: "zone".to_string(),
+                value: Some("a".to_string()),
+            },
+            InstanceTag {
+                key: "Name".to_string(),
+                value: Some("web".to_string()),
+            },
+            InstanceTag {
+                key: "env".to_string(),
+                value: None,
+            },
+        ];
+
+        sort_tags(&mut tags);
+
+        let keys: Vec<&str> = tags.iter().map(|tag| tag.key.as_str()).collect();
+        assert_eq!(keys, vec!["Name", "env", "zone"]);
     }
 }

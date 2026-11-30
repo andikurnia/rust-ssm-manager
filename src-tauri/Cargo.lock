@@ -201,6 +201,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "aws-sdk-ec2"
+version = "1.285.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8b72eb6f58421be23a3f5c43cc8c33017cd018e84cf84b3f82e24ccc0ceb1948"
+dependencies = [
+ "arc-swap",
+ "aws-credential-types",
+ "aws-runtime",
+ "aws-smithy-async",
+ "aws-smithy-http",
+ "aws-smithy-json",
+ "aws-smithy-observability",
+ "aws-smithy-query",
+ "aws-smithy-runtime",
+ "aws-smithy-runtime-api",
+ "aws-smithy-schema",
+ "aws-smithy-types",
+ "aws-smithy-xml",
+ "aws-types",
+ "fastrand",
+ "http 1.5.0",
+ "regex-lite",
+ "tracing",
+]
+
+[[package]]
 name = "aws-sdk-signin"
 version = "1.38.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4114,6 +4140,7 @@ name = "ssm-manager"
 version = "0.1.0"
 dependencies = [
  "aws-config",
+ "aws-sdk-ec2",
  "aws-sdk-ssm",
  "aws-smithy-runtime-api",
  "base64 0.22.1",

@@ -43,6 +43,11 @@ export type ProfileCheck = {
   token_expires_at: string | null;
 };
 
+export type InstanceTag = {
+  key: string;
+  value: string | null;
+};
+
 export type SsmInstance = {
   instance_id: string;
   computer_name: string | null;
@@ -55,6 +60,8 @@ export type SsmInstance = {
   agent_version: string | null;
   iam_role: string | null;
   resource_type: string | null;
+  /** EC2 tags, fetched separately — SSM's own API returns none. */
+  tags: InstanceTag[];
 };
 
 export type InstancePage = {

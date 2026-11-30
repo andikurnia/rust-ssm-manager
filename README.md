@@ -25,7 +25,9 @@ Each check ends with a concrete remediation, e.g.
 `aws sso login --profile dev`.
 
 **Instance browser** — `DescribeInstanceInformation` for the selected profile
-and region, with hostname, IP, platform, ping status and last ping.
+and region, with hostname, IP, platform, ping status, last ping and EC2 tags.
+Instances arrive one window at a time via **Load more**; search runs in the
+backend so results are complete regardless of how much is loaded.
 
 **Embedded terminal** — calls `StartSession`, runs `session-manager-plugin`
 in a PTY, and streams the session into an xterm.js pane.
@@ -72,7 +74,7 @@ Listing and connecting need roughly:
   "Statement": [
     {
       "Effect": "Allow",
-      "Action": "ssm:DescribeInstanceInformation",
+      "Action": ["ssm:DescribeInstanceInformation", "ec2:DescribeTags"],
       "Resource": "*"
     },
     {
@@ -107,6 +109,11 @@ than letting them linger as Active.
   `aws-config` enables the non-default `credentials-login` feature, which is
   what resolves `login_session` (`aws login`) profiles; SSO token refresh and
   assume-role chaining come from the SDK.
+- **`aws-sdk-ec2`** supplies tags: `DescribeInstanceInformation` returns none,
+  and `DescribeTags` is the only call that returns them for many instances at
+  once. It is the largest AWS SDK crate, so the first build is noticeably
+  slower. Tag lookup is best-effort — a missing `ec2:DescribeTags` permission
+  leaves the column empty rather than failing the list.
 - **`portable-pty`** hosts the plugin. A real TTY is mandatory: without one the
   plugin falls back to a fixed 300x100 terminal on Unix and gets no keyboard
   input at all on Windows.
@@ -130,7 +137,7 @@ src-tauri/src/
   aws/
     profiles.rs          INI parser, classification, readiness checks
     client.rs            SDK loading, region precedence, error mapping
-    instances.rs         DescribeInstanceInformation
+    instances.rs         DescribeInstanceInformation, search, EC2 tags
     session.rs           StartSession / TerminateSession, plugin discovery
   examples/probe.rs      headless debugging tool
 ```
