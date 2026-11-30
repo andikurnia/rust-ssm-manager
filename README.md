@@ -51,6 +51,66 @@ session, not your configuration.
 - An AWS credential source the SDK can resolve: static keys, SSO, assume-role,
   or `aws login`.
 
+## Logging in
+
+**The app never signs you in.** It only reads what the AWS CLI already cached,
+so authenticate with the CLI first, then press **Refresh** in the app.
+
+To see what your profiles need and whether they are ready:
+
+```sh
+cargo run --manifest-path src-tauri/Cargo.toml --example probe
+```
+
+### `aws login` profiles (`login_session`)
+
+```sh
+aws --version                 # needs AWS CLI v2
+aws login --profile default   # opens a browser
+```
+
+The session is cached in `~/.aws/login/cache` and carries a refresh token. When
+it stops working, run the same command again.
+
+### SSO profiles (`sso_session` or inline `sso_start_url`)
+
+```sh
+aws configure sso --profile dev   # first time only — registers the start URL
+aws sso login --profile dev       # every time you need credentials
+```
+
+If the profile points at a `[sso-session ...]` block, log in with the session
+name instead of the profile name:
+
+```sh
+aws sso login --sso-session corp
+```
+
+### Static access keys
+
+```sh
+aws configure --profile mykey
+```
+
+Paste the access key ID and secret. These do not expire, so there is nothing to
+refresh later.
+
+### Assume-role profiles
+
+There is nothing to log into directly — the chain has to be sound.
+`source_profile` must name a profile that exists and can authenticate itself,
+or `credential_source` must be set. The app reports which link is broken.
+
+### When it still will not work
+
+- **The app says ready but a call fails.** Readiness checks whether a refresh
+  token is *present*, not whether it is still valid, so it cannot know a
+  refresh will be rejected. Run the login command again.
+- **The profile is not listed.** Confirm it exists in `~/.aws/config` — profiles
+  there need a `profile ` prefix — or in `~/.aws/credentials`.
+- **Instances are empty.** The region picker defaults to the profile's own
+  `region`; switch it if you are looking in the wrong one.
+
 ## Development
 
 ```sh

@@ -992,16 +992,23 @@ function NotReadyCard({
           <p className="max-w-lg text-sm text-base-content/70">
             <span className="font-mono">{profile.name}</span> is a{" "}
             <span className="font-mono">{kindLabel[profile.kind]}</span>{" "}
-            profile and cannot authenticate yet, so there is nothing to list.
+            profile and cannot authenticate yet.
           </p>
         </div>
 
-        {check.notes.length > 0 && (
-          <ul className="ml-4 max-w-lg list-disc space-y-1 text-left text-sm">
-            {check.notes.map((note) => (
-              <li key={note}>{localizeNotes(note)}</li>
+        {/* Steps replace the notes here: the headline already states what is
+            wrong, and the notes repeat the same commands the steps give. */}
+        {check.sign_in_steps.length > 0 && (
+          <ol className="w-full max-w-lg space-y-2 text-left text-sm">
+            {check.sign_in_steps.map((step, index) => (
+              <li key={step} className="flex gap-2">
+                <span className="badge badge-ghost badge-xs mt-0.5 shrink-0 font-mono">
+                  {index + 1}
+                </span>
+                <span>{step}</span>
+              </li>
             ))}
-          </ul>
+          </ol>
         )}
       </div>
     </div>

@@ -40,6 +40,8 @@ export type ProfileCheck = {
   ready: boolean;
   headline: string;
   notes: string[];
+  /** Ordered, kind-specific instructions for authenticating this profile. */
+  sign_in_steps: string[];
   token_expires_at: string | null;
 };
 

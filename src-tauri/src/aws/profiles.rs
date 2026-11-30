@@ -90,6 +90,10 @@ pub struct ProfileCheck {
     pub ready: bool,
     pub headline: String,
     pub notes: Vec<String>,
+    /// Ordered instructions for getting this profile authenticated.
+    ///
+    /// Separate from `notes`: notes say what is wrong, these say what to do.
+    pub sign_in_steps: Vec<String>,
     pub token_expires_at: Option<String>,
 }
 
@@ -482,6 +486,7 @@ pub fn check(name: &str) -> Result<ProfileCheck, String> {
         ready,
         headline,
         notes,
+        sign_in_steps: sign_in_steps(profile),
         token_expires_at,
     })
 }
@@ -490,6 +495,66 @@ fn login_hint(profile: &Profile) -> String {
     match profile.sso_session.as_deref() {
         Some(session) => format!("Run `aws sso login --sso-session {session}` to sign in."),
         None => format!("Run `aws sso login --profile {}` to sign in.", profile.name),
+    }
+}
+
+/// Ordered, kind-specific instructions for authenticating this profile.
+///
+/// This app never signs anyone in — it only reads what the AWS CLI cached — so
+/// every path leads back to a CLI command and a Refresh.
+fn sign_in_steps(profile: &Profile) -> Vec<String> {
+    let name = &profile.name;
+
+    match profile.kind {
+        // Static keys are always ready, so there is nothing to instruct.
+        ProfileKind::Static => vec![],
+
+        ProfileKind::Login => vec![
+            "Install AWS CLI v2 if `aws --version` does not report it.".to_string(),
+            format!("Run `aws login --profile {name}` — it opens a browser to sign in."),
+            "Come back here and press Refresh.".to_string(),
+        ],
+
+        ProfileKind::Sso | ProfileKind::SsoSession => {
+            let mut steps = Vec::new();
+
+            // A start URL we could not resolve means the SSO block itself is
+            // missing, which `aws configure sso` is what repairs.
+            if profile.sso_start_url.is_none() {
+                steps.push(format!(
+                    "Run `aws configure sso --profile {name}` to register the start URL."
+                ));
+            }
+
+            steps.push(match profile.sso_session.as_deref() {
+                Some(session) => format!("Run `aws sso login --sso-session {session}` to sign in."),
+                None => format!("Run `aws sso login --profile {name}` to sign in."),
+            });
+            steps.push("Come back here and press Refresh.".to_string());
+
+            steps
+        }
+
+        ProfileKind::AssumeRole => vec![
+            match profile.source_profile.as_deref() {
+                Some(source) => format!(
+                    "Make sure `source_profile = {source}` points at a profile that exists and \
+                     can authenticate itself."
+                ),
+                None => {
+                    "Set `source_profile`, or `credential_source`, on this profile.".to_string()
+                }
+            },
+            "Fix the chain in your config file, then press Refresh.".to_string(),
+        ],
+
+        ProfileKind::Incomplete => vec![
+            format!(
+                "Run `aws configure --profile {name}` for access keys, or \
+                 `aws configure sso --profile {name}` for SSO."
+            ),
+            "Press Refresh once the profile has credentials.".to_string(),
+        ],
     }
 }
 
@@ -754,6 +819,47 @@ sso_region = eu-west-1
         assert_eq!(account("default").as_deref(), Some("555555555555"));
         assert_eq!(account("sso").as_deref(), Some("123456789012"));
         assert_eq!(account("role").as_deref(), Some("999999999999"));
+    }
+
+    #[test]
+    fn sign_in_steps_follow_the_profile_kind() {
+        let files = ConfigFiles {
+            config: parse_ini(
+                "[default]\nlogin_session = arn:aws:iam::555555555555:user/me\n\
+                 [profile sso]\nsso_session = corp\nsso_account_id = 123456789012\n\
+                 [sso-session corp]\nsso_start_url = https://x/start\n\
+                 [profile role]\nrole_arn = arn:aws:iam::999999999999:role/Admin\nsource_profile = default\n\
+                 [profile empty]\nregion = us-east-1\n",
+            ),
+            credentials: Sections::new(),
+        };
+        let profiles = build_profiles(&files);
+        let steps = |name: &str| {
+            sign_in_steps(
+                profiles
+                    .iter()
+                    .find(|profile| profile.name == name)
+                    .unwrap(),
+            )
+        };
+
+        // `aws login` leads with the CLI, then the browser round trip.
+        assert!(steps("default")[0].contains("aws --version"));
+        assert!(steps("default")[1].contains("aws login --profile default"));
+
+        // A resolvable start URL means the SSO block already exists, so there
+        // is no `aws configure sso` step — only login and refresh.
+        let sso = steps("sso");
+        assert_eq!(sso.len(), 2);
+        assert!(sso[0].contains("aws sso login"));
+
+        // An assume-role profile is told which link in the chain is broken.
+        assert!(steps("role")[0].contains("source_profile = default"));
+
+        // An incomplete profile is offered both routes.
+        let empty = steps("empty");
+        assert!(empty[0].contains("aws configure --profile empty"));
+        assert!(empty[0].contains("aws configure sso --profile empty"));
     }
 
     #[test]
