@@ -196,6 +196,11 @@ export default function App() {
     let cancelled = false;
     setInstancesBusy(true);
     setInstancesError(null);
+    // Drop whatever is on screen so the loader always owns the list. Without
+    // this, a profile switch would keep showing the previous account's rows.
+    setItems(null);
+    setCursor(null);
+    setHasMore(false);
 
     const fail = (cause: unknown) => {
       if (cancelled) return;
@@ -349,6 +354,13 @@ export default function App() {
             </div>
           )}
 
+          {profiles === null && !error && (
+            <div className="flex flex-col items-center justify-center gap-2 py-16 text-sm text-base-content/60">
+              <span className="loading loading-spinner loading-md" />
+              <span>Loading AWS profiles…</span>
+            </div>
+          )}
+
           {profiles && profiles.length === 0 && <EmptyState env={env} />}
 
           {profile && (
@@ -373,16 +385,16 @@ export default function App() {
                     {profile.region ?? "no region"}
                   </span>
                   <span className="flex items-center gap-1.5 text-base-content/80">
-                    <span
-                      className={`inline-block size-2 rounded-full ${
-                        !check
-                          ? "bg-base-content/30"
-                          : check.ready
-                            ? "bg-success"
-                            : "bg-warning"
-                      }`}
-                      aria-hidden="true"
-                    />
+                    {check ? (
+                      <span
+                        className={`inline-block size-2 rounded-full ${
+                          check.ready ? "bg-success" : "bg-warning"
+                        }`}
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <span className="loading loading-spinner loading-xs" />
+                    )}
                     {check ? check.headline : "Checking credentials…"}
                   </span>
                 </div>
@@ -503,12 +515,18 @@ export default function App() {
                     />
                     <button
                       type="submit"
-                      className="btn btn-xs shrink-0"
+                      className="btn btn-sm shrink-0"
                       disabled={instancesBusy}
                       title="Search the whole fleet"
                     >
-                      <Icon name="search" className="size-3" />
-                      Search
+                      {instancesBusy ? (
+                        <span className="loading loading-spinner loading-xs" />
+                      ) : (
+                        <>
+                          <Icon name="search" className="size-3.5" />
+                          Search
+                        </>
+                      )}
                     </button>
                     <button
                       type="button"
@@ -564,12 +582,14 @@ export default function App() {
                   </div>
                 )}
 
-                {instancesBusy && !items && (
-                  <div className="flex items-center gap-2 text-xs text-base-content/60">
-                    <span className="loading loading-spinner loading-xs" />
-                    {activeQuery
-                      ? `Searching for “${activeQuery}”`
-                      : `Listing instances in ${region}`}
+                {instancesBusy && (
+                  <div className="flex flex-col items-center justify-center gap-2 py-8 text-sm text-base-content/60">
+                    <span className="loading loading-spinner loading-md" />
+                    <span>
+                      {activeQuery
+                        ? `Searching for “${activeQuery}”`
+                        : `Listing instances in ${region}`}
+                    </span>
                   </div>
                 )}
 
@@ -780,7 +800,10 @@ function ProfileMenu({
         ))}
         {profiles === null && (
           <li>
-            <span className="text-xs text-base-content/60">Loading…</span>
+            <span className="flex items-center gap-2 text-xs text-base-content/60">
+              <span className="loading loading-spinner loading-xs" />
+              Loading profiles…
+            </span>
           </li>
         )}
         {profiles?.length === 0 && (

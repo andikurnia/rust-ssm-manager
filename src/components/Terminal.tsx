@@ -4,7 +4,7 @@ import { Channel } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal as XTerm } from "@xterm/xterm";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { ptyKill, ptyResize, ptyWrite, startSession } from "../api";
 
@@ -18,6 +18,8 @@ type Props = {
 
 export default function Terminal({ profile, region, target, onEnded }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
+  // StartSession is a network round trip; without this the pane is just blank.
+  const [connecting, setConnecting] = useState(true);
 
   // Held in a ref so a re-render does not tear down and reopen the session.
   const endedRef = useRef(onEnded);
@@ -63,11 +65,15 @@ export default function Terminal({ profile, region, target, onEnded }: Props) {
           void ptyKill(id).catch(() => {});
           return;
         }
+        setConnecting(false);
         sessionId = id;
         void ptyResize(id, term.cols, term.rows).catch(() => {});
       })
       .catch((cause) => {
-        if (!disposed) term.writeln(`\r\n\x1b[31m${String(cause)}\x1b[0m\r\n`);
+        if (disposed) return;
+        // Clear the overlay so the error below is the only thing reported.
+        setConnecting(false);
+        term.writeln(`\r\n\x1b[31m${String(cause)}\x1b[0m\r\n`);
       });
 
     const unlisten = listen<string>("ssm-session-ended", (event) => {
@@ -98,5 +104,15 @@ export default function Terminal({ profile, region, target, onEnded }: Props) {
     };
   }, [profile, region, target]);
 
-  return <div ref={hostRef} className="h-full w-full overflow-hidden" />;
+  return (
+    <div className="relative h-full w-full">
+      <div ref={hostRef} className="h-full w-full overflow-hidden" />
+      {connecting && (
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-base-100/80 text-sm text-base-content/60">
+          <span className="loading loading-spinner loading-md" />
+          <span>Connecting to {target}…</span>
+        </div>
+      )}
+    </div>
+  );
 }
