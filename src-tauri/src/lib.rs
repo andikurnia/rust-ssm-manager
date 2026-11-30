@@ -1,7 +1,7 @@
 pub mod aws;
 pub mod pty;
 
-use aws::instances::SsmInstance;
+use aws::instances::{InstancePage, SsmInstance};
 use aws::{AwsEnv, Profile, ProfileCheck};
 
 #[tauri::command]
@@ -20,22 +20,41 @@ fn check_profile(name: String) -> Result<ProfileCheck, String> {
 }
 
 /// Region precedence lives in Rust so the UI and the API calls cannot disagree.
-#[tauri::command]
-fn effective_region(profile: Option<String>, selected: Option<String>) -> String {
-    let profile_region = profile.as_deref().and_then(aws::profiles::region_of);
+fn region_for(profile: Option<&str>, selected: Option<&str>) -> String {
+    let profile_region = profile.and_then(aws::profiles::region_of);
 
-    aws::client::region_for(selected.as_deref(), profile_region.as_deref())
+    aws::client::region_for(selected, profile_region.as_deref())
 }
 
+#[tauri::command]
+fn effective_region(profile: Option<String>, selected: Option<String>) -> String {
+    region_for(profile.as_deref(), selected.as_deref())
+}
+
+/// One window of instances, plus the cursor for the next one.
 #[tauri::command]
 async fn list_instances(
     profile: String,
     region: Option<String>,
-) -> Result<Vec<SsmInstance>, String> {
-    let profile_region = aws::profiles::region_of(&profile);
-    let region = aws::client::region_for(region.as_deref(), profile_region.as_deref());
+    cursor: Option<String>,
+    limit: i32,
+) -> Result<InstancePage, String> {
+    let region = region_for(Some(&profile), region.as_deref());
 
-    aws::instances::list(&profile, &region).await
+    aws::instances::page(&profile, &region, cursor.as_deref(), limit).await
+}
+
+/// Complete search results: the backend pages the whole fleet, so the answer
+/// does not depend on how much the UI has loaded so far.
+#[tauri::command]
+async fn search_instances(
+    profile: String,
+    region: Option<String>,
+    query: String,
+) -> Result<Vec<SsmInstance>, String> {
+    let region = region_for(Some(&profile), region.as_deref());
+
+    aws::instances::search(&profile, &region, &query).await
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -48,6 +67,7 @@ pub fn run() {
             check_profile,
             effective_region,
             list_instances,
+            search_instances,
             pty::start_session,
             pty::pty_write,
             pty::pty_resize,

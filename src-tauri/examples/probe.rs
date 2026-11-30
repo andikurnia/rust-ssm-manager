@@ -5,10 +5,13 @@
 //! cargo run --example probe
 //! cargo run --example probe -- --plugin
 //! cargo run --example probe -- --instances --profile dev [--region eu-west-1]
+//! cargo run --example probe -- --instances --profile dev --query web01
 //! ```
 
+use std::collections::HashSet;
 use std::env;
 
+use ssm_manager_lib::aws::instances::SsmInstance;
 use ssm_manager_lib::aws::{client, instances, profiles, session};
 
 fn main() {
@@ -30,7 +33,11 @@ fn main() {
             eprintln!("--instances requires --profile <name>");
             std::process::exit(2);
         };
-        list_instances(&profile, flag_value(&args, "--region").as_deref());
+        list_instances(
+            &profile,
+            flag_value(&args, "--region").as_deref(),
+            flag_value(&args, "--query").as_deref(),
+        );
         return;
     }
 
@@ -54,16 +61,25 @@ fn main() {
     }
 }
 
-fn list_instances(profile: &str, selected_region: Option<&str>) {
+fn list_instances(profile: &str, selected_region: Option<&str>, query: Option<&str>) {
     let region = client::region_for(selected_region, profiles::region_of(profile).as_deref());
     println!("profile {profile} in {region}");
 
-    let result = tauri::async_runtime::block_on(instances::list(profile, &region));
+    let result = match query {
+        Some(query) => {
+            println!("searching for {query:?}");
+            tauri::async_runtime::block_on(instances::search(profile, &region, query))
+                .map(|found| (found, 1))
+        }
+        None => drain(profile, &region),
+    };
 
     match result {
-        Ok(found) if found.is_empty() => println!("no managed instances in {region}"),
-        Ok(found) => {
-            println!("{} managed instance(s):", found.len());
+        Ok((found, _pages)) if found.is_empty() => {
+            println!("no managed instances matched in {region}")
+        }
+        Ok((found, pages)) => {
+            println!("{} managed instance(s) over {pages} page(s):", found.len());
             for instance in &found {
                 println!(
                     "  {}  {:<12} {}  {}  {}",
@@ -80,6 +96,37 @@ fn list_instances(profile: &str, selected_region: Option<&str>) {
             std::process::exit(1);
         }
     }
+}
+
+/// Walks every page the way the app's Load more button does, one window at a
+/// time. Stops early if the service ever repeats a token.
+fn drain(profile: &str, region: &str) -> Result<(Vec<SsmInstance>, usize), String> {
+    tauri::async_runtime::block_on(async move {
+        let mut all: Vec<SsmInstance> = Vec::new();
+        let mut seen_tokens: HashSet<String> = HashSet::new();
+        let mut cursor: Option<String> = None;
+        let mut pages = 0;
+
+        loop {
+            let page =
+                instances::page(profile, region, cursor.as_deref(), instances::MAX_PAGE).await?;
+
+            pages += 1;
+            all.extend(page.items);
+
+            match page.next_cursor {
+                Some(next) => {
+                    if !seen_tokens.insert(next.clone()) {
+                        break;
+                    }
+                    cursor = Some(next);
+                }
+                None => break,
+            }
+        }
+
+        Ok((all, pages))
+    })
 }
 
 fn flag_value(args: &[String], flag: &str) -> Option<String> {

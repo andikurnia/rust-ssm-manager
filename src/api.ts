@@ -57,6 +57,12 @@ export type SsmInstance = {
   resource_type: string | null;
 };
 
+export type InstancePage = {
+  items: SsmInstance[];
+  /** Opaque cursor for the next window; null when the fleet is exhausted. */
+  next_cursor: string | null;
+};
+
 export const kindLabel: Record<ProfileKind, string> = {
   login: "aws login",
   static: "access keys",
@@ -77,8 +83,20 @@ export const checkProfile = (name: string) =>
 export const effectiveRegion = (profile: string | null, selected: string | null) =>
   invoke<string>("effective_region", { profile, selected });
 
-export const listInstances = (profile: string, region: string | null) =>
-  invoke<SsmInstance[]>("list_instances", { profile, region });
+/** One window of instances; pass `cursor` back to continue. */
+export const listInstances = (
+  profile: string,
+  region: string | null,
+  cursor: string | null,
+  limit: number,
+) => invoke<InstancePage>("list_instances", { profile, region, cursor, limit });
+
+/** Complete results — the backend pages the whole fleet itself. */
+export const searchInstances = (
+  profile: string,
+  region: string | null,
+  query: string,
+) => invoke<SsmInstance[]>("search_instances", { profile, region, query });
 
 /** Resolves to the session id once the plugin is running. */
 export const startSession = (

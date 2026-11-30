@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 
 import {
   checkProfile,
@@ -7,6 +7,7 @@ import {
   kindLabel,
   listInstances,
   listProfiles,
+  searchInstances,
   type AwsEnv,
   type Profile,
   type ProfileCheck,
@@ -27,8 +28,8 @@ const COMMON_REGIONS = [
 
 type ActiveSession = { target: string; label: string };
 
-/** Rows per page in the instance table. */
-const PAGE_SIZE = 25;
+/** Instances fetched per Load more click; also the API's maximum page size. */
+const PAGE_SIZE = 50;
 
 export default function App() {
   const [env, setEnv] = useState<AwsEnv | null>(null);
@@ -40,12 +41,16 @@ export default function App() {
 
   const [regionChoice, setRegionChoice] = useState<string | null>(null);
   const [region, setRegion] = useState<string | null>(null);
-  const [instances, setInstances] = useState<SsmInstance[] | null>(null);
+  const [items, setItems] = useState<SsmInstance[] | null>(null);
+  const [cursor, setCursor] = useState<string | null>(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [instancesError, setInstancesError] = useState<string | null>(null);
   const [instancesBusy, setInstancesBusy] = useState(false);
-  const [instancesNonce, setInstancesNonce] = useState(0);
+  const [reloadNonce, setReloadNonce] = useState(0);
   const [query, setQuery] = useState("");
-  const [page, setPage] = useState(1);
+  /** What was actually submitted; empty means browsing rather than searching. */
+  const [activeQuery, setActiveQuery] = useState("");
   const [session, setSession] = useState<ActiveSession | null>(null);
 
   const profile = profiles?.find((p) => p.name === selected) ?? null;
@@ -82,6 +87,7 @@ export default function App() {
     setRegionChoice(null);
     setSession(null);
     setQuery("");
+    setActiveQuery("");
   }, [selected]);
 
   useEffect(() => {
@@ -104,33 +110,57 @@ export default function App() {
     };
   }, [selected, regionChoice]);
 
+  // One effect owns instance data: it either opens the first window of the
+  // browse list or runs a complete server-side search.
   useEffect(() => {
     if (!selected || !region) {
-      setInstances(null);
+      setItems(null);
+      setCursor(null);
+      setHasMore(false);
       return;
     }
 
     let cancelled = false;
     setInstancesBusy(true);
     setInstancesError(null);
-    listInstances(selected, region)
-      .then((found) => {
-        if (!cancelled) setInstances(found);
-      })
-      .catch((cause) => {
-        if (!cancelled) {
-          setInstances(null);
-          setInstancesError(String(cause));
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setInstancesBusy(false);
-      });
+
+    const fail = (cause: unknown) => {
+      if (cancelled) return;
+      setItems(null);
+      setCursor(null);
+      setHasMore(false);
+      setInstancesError(String(cause));
+    };
+    const stop = () => {
+      if (!cancelled) setInstancesBusy(false);
+    };
+
+    if (activeQuery) {
+      searchInstances(selected, region, activeQuery)
+        .then((found) => {
+          if (cancelled) return;
+          setItems(found);
+          setCursor(null);
+          setHasMore(false);
+        })
+        .catch(fail)
+        .finally(stop);
+    } else {
+      listInstances(selected, region, null, PAGE_SIZE)
+        .then((page) => {
+          if (cancelled) return;
+          setItems(page.items);
+          setCursor(page.next_cursor);
+          setHasMore(Boolean(page.next_cursor));
+        })
+        .catch(fail)
+        .finally(stop);
+    }
 
     return () => {
       cancelled = true;
     };
-  }, [selected, region, instancesNonce]);
+  }, [selected, region, activeQuery, reloadNonce]);
 
   useEffect(() => {
     if (!selected) {
@@ -162,32 +192,35 @@ export default function App() {
 
   const canConnect = Boolean(check?.ready) && Boolean(region);
 
-  const visibleInstances = useMemo(() => {
-    if (!instances) return null;
+  /** Appends the next window, skipping ids already shown — registrations can
+   *  change mid-pagination and repeat a node across pages. */
+  const loadMore = useCallback(async () => {
+    if (!selected || !region || !cursor || loadingMore) return;
 
-    const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    if (terms.length === 0) return instances;
+    setLoadingMore(true);
+    try {
+      const page = await listInstances(selected, region, cursor, PAGE_SIZE);
+      setItems((prev) => mergeById(prev ?? [], page.items));
+      setCursor(page.next_cursor);
+      setHasMore(Boolean(page.next_cursor));
+    } catch (cause) {
+      setInstancesError(String(cause));
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [selected, region, cursor, loadingMore]);
 
-    return instances.filter((instance) => matchesTerms(instance, terms));
-  }, [instances, query]);
+  const submitSearch = (event: FormEvent) => {
+    event.preventDefault();
+    setActiveQuery(query.trim());
+    setReloadNonce((nonce) => nonce + 1);
+  };
 
-  // A new search or a different target list starts back at page one.
-  useEffect(() => {
-    setPage(1);
-  }, [query, selected, region]);
-
-  const pageCount = Math.max(
-    1,
-    Math.ceil((visibleInstances?.length ?? 0) / PAGE_SIZE),
-  );
-  // Clamp in render as well, so a list that shrinks past the current page
-  // never leaves us pointing at a page that no longer exists.
-  const currentPage = Math.min(page, pageCount);
-  const pageItems =
-    visibleInstances?.slice(
-      (currentPage - 1) * PAGE_SIZE,
-      currentPage * PAGE_SIZE,
-    ) ?? [];
+  const clearSearch = () => {
+    setQuery("");
+    setActiveQuery("");
+    setReloadNonce((nonce) => nonce + 1);
+  };
 
   return (
     <div className="flex min-h-screen flex-col bg-base-100 text-base-content">
@@ -236,83 +269,111 @@ export default function App() {
 
           {profile && (
             <div className="card border border-base-300 bg-base-200">
-              <div className="card-body gap-4">
-                <h2 className="card-title flex-wrap">
-                  <span className="font-mono">{profile.name}</span>
-                  <span className="badge badge-outline badge-sm">
+              <div className="card-body gap-2 py-3">
+                {/* One line: which profile, which account, whether it works.
+                    Everything verbose sits behind the disclosure below, so the
+                    instance list stays near the top. */}
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                  <span className="font-mono text-sm font-medium">
+                    {profile.name}
+                  </span>
+                  <span className="badge badge-outline badge-xs">
                     {kindLabel[profile.kind]}
                   </span>
                   {profile.account_id && (
-                    <span className="badge badge-ghost badge-sm font-mono">
-                      account {profile.account_id}
+                    <span className="font-mono text-base-content/70">
+                      {profile.account_id}
                     </span>
                   )}
-                </h2>
+                  <span className="text-base-content/60">
+                    {profile.region ?? "no region"}
+                  </span>
+                  <span className="flex items-center gap-1.5 text-base-content/80">
+                    <span
+                      className={`inline-block size-2 rounded-full ${
+                        !check
+                          ? "bg-base-content/30"
+                          : check.ready
+                            ? "bg-success"
+                            : "bg-warning"
+                      }`}
+                      aria-hidden="true"
+                    />
+                    {check ? check.headline : "Checking credentials…"}
+                  </span>
+                </div>
 
-                {check ? (
-                  <div
-                    role="alert"
-                    className={`alert alert-soft ${check.ready ? "alert-success" : "alert-warning"}`}
-                  >
-                    <div>
-                      <p className="text-sm font-medium">{check.headline}</p>
-                      {check.notes.length > 0 && (
-                        <ul className="mt-1 ml-4 list-disc space-y-1 text-xs">
-                          {check.notes.map((note) => (
-                            <li key={note}>{note}</li>
-                          ))}
-                        </ul>
-                      )}
-                    </div>
+                <details className="collapse collapse-arrow border border-base-300 bg-base-100">
+                  <summary className="collapse-title min-h-0 py-1.5 text-xs font-medium">
+                    Profile details
+                  </summary>
+                  <div className="collapse-content px-3 pb-2">
+                    {check && check.notes.length > 0 && (
+                      <ul className="mb-2 ml-4 list-disc space-y-0.5 text-xs">
+                        {check.notes.map((note) => (
+                          <li key={note}>{note}</li>
+                        ))}
+                      </ul>
+                    )}
+
+                    <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                      <Field label="Region" value={profile.region} mono />
+                      <Field label="Account" value={profile.account_id} mono />
+                      <Field
+                        label="SSO role"
+                        value={profile.sso_role_name}
+                        mono
+                      />
+                      <Field
+                        label="SSO session"
+                        value={profile.sso_session}
+                        mono
+                      />
+                      <Field
+                        label="SSO region"
+                        value={profile.sso_region}
+                        mono
+                      />
+                      <Field
+                        label="Login session"
+                        value={profile.login_session}
+                        mono
+                        wide
+                      />
+                      <Field
+                        label="Start URL"
+                        value={profile.sso_start_url}
+                        mono
+                        wide
+                      />
+                      <Field
+                        label="Role ARN"
+                        value={profile.role_arn}
+                        mono
+                        wide
+                      />
+                      <Field
+                        label="Source profile"
+                        value={profile.source_profile}
+                        mono
+                      />
+                    </dl>
+
+                    <div className="divider my-1 text-xs">Defined in</div>
+                    <ul className="space-y-0.5 text-xs text-base-content/70">
+                      <li>
+                        {profile.in_config ? "✓" : "—"} config{" "}
+                        <span className="font-mono">{env?.config_path}</span>
+                      </li>
+                      <li>
+                        {profile.in_credentials ? "✓" : "—"} credentials{" "}
+                        <span className="font-mono">
+                          {env?.credentials_path}
+                        </span>
+                      </li>
+                    </ul>
                   </div>
-                ) : (
-                  <div className="flex items-center gap-2 text-xs text-base-content/60">
-                    <span className="loading loading-spinner loading-xs" />
-                    Checking credentials
-                  </div>
-                )}
-
-                <dl className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                  <Field label="Region" value={profile.region} mono />
-                  <Field label="Account" value={profile.account_id} mono />
-                  <Field label="SSO role" value={profile.sso_role_name} mono />
-                  <Field
-                    label="SSO session"
-                    value={profile.sso_session}
-                    mono
-                  />
-                  <Field label="SSO region" value={profile.sso_region} mono />
-                  <Field
-                    label="Login session"
-                    value={profile.login_session}
-                    mono
-                    wide
-                  />
-                  <Field
-                    label="Start URL"
-                    value={profile.sso_start_url}
-                    mono
-                    wide
-                  />
-                  <Field label="Role ARN" value={profile.role_arn} mono wide />
-                  <Field
-                    label="Source profile"
-                    value={profile.source_profile}
-                    mono
-                  />
-                </dl>
-
-                <div className="divider my-0 text-xs">Defined in</div>
-                <ul className="space-y-1 text-xs text-base-content/70">
-                  <li>
-                    {profile.in_config ? "✓" : "—"} config{" "}
-                    <span className="font-mono">{env?.config_path}</span>
-                  </li>
-                  <li>
-                    {profile.in_credentials ? "✓" : "—"} credentials{" "}
-                    <span className="font-mono">{env?.credentials_path}</span>
-                  </li>
-                </ul>
+                </details>
               </div>
             </div>
           )}
@@ -325,38 +386,60 @@ export default function App() {
                     <h3 className="text-base font-semibold">
                       Managed instances
                     </h3>
-                    {instances && instances.length > 0 && (
+                    {items && items.length > 0 && (
                       <span className="text-xs text-base-content/60">
-                        {visibleInstances &&
-                        visibleInstances.length !== instances.length
-                          ? `${visibleInstances.length} of ${instances.length}`
-                          : `${instances.length}`}
+                        {activeQuery
+                          ? `${items.length} match${items.length === 1 ? "" : "es"}`
+                          : hasMore
+                            ? `${items.length}+ loaded`
+                            : `${items.length}`}
                       </span>
                     )}
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <label className="input input-sm input-bordered flex items-center gap-2">
-                      <svg
-                        className="size-3.5 shrink-0 opacity-60"
-                        viewBox="0 0 20 20"
-                        fill="currentColor"
-                        aria-hidden="true"
-                      >
-                        <path
-                          fillRule="evenodd"
-                          d="M9 3.5a5.5 5.5 0 103.4 9.83l2.64 2.64a.75.75 0 101.06-1.06l-2.64-2.64A5.5 5.5 0 009 3.5zM6.5 9a2.5 2.5 0 115 0 2.5 2.5 0 01-5 0z"
-                          clipRule="evenodd"
+                    <form
+                      className="flex items-center gap-1.5"
+                      onSubmit={submitSearch}
+                    >
+                      <label className="input input-sm input-bordered flex items-center gap-2">
+                        <svg
+                          className="size-3.5 shrink-0 opacity-60"
+                          viewBox="0 0 20 20"
+                          fill="currentColor"
+                          aria-hidden="true"
+                        >
+                          <path
+                            fillRule="evenodd"
+                            d="M9 3.5a5.5 5.5 0 103.4 9.83l2.64 2.64a.75.75 0 101.06-1.06l-2.64-2.64A5.5 5.5 0 009 3.5zM6.5 9a2.5 2.5 0 115 0 2.5 2.5 0 01-5 0z"
+                            clipRule="evenodd"
+                          />
+                        </svg>
+                        <input
+                          type="search"
+                          className="grow"
+                          placeholder="Search id, hostname, IP…"
+                          aria-label="Search instances"
+                          value={query}
+                          onChange={(event) => setQuery(event.target.value)}
                         />
-                      </svg>
-                      <input
-                        type="search"
-                        className="grow"
-                        placeholder="Search id, hostname, IP…"
-                        aria-label="Search instances"
-                        value={query}
-                        onChange={(event) => setQuery(event.target.value)}
-                      />
-                    </label>
+                      </label>
+                      <button
+                        type="submit"
+                        className="btn btn-sm"
+                        disabled={instancesBusy}
+                      >
+                        Search
+                      </button>
+                      {activeQuery && (
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={clearSearch}
+                        >
+                          Clear
+                        </button>
+                      )}
+                    </form>
                     <select
                       className="select select-bordered select-sm"
                       aria-label="Region"
@@ -375,7 +458,7 @@ export default function App() {
                     <button
                       type="button"
                       className="btn btn-sm"
-                      onClick={() => setInstancesNonce((n) => n + 1)}
+                      onClick={() => setReloadNonce((nonce) => nonce + 1)}
                       disabled={instancesBusy}
                     >
                       {instancesBusy ? (
@@ -396,29 +479,28 @@ export default function App() {
                   </div>
                 )}
 
-                {instancesBusy && !instances && (
+                {instancesBusy && !items && (
                   <div className="flex items-center gap-2 text-xs text-base-content/60">
                     <span className="loading loading-spinner loading-xs" />
-                    Listing instances in {region}
+                    {activeQuery
+                      ? `Searching for “${activeQuery}”`
+                      : `Listing instances in ${region}`}
                   </div>
                 )}
 
-                {!instancesBusy && instances?.length === 0 && (
+                {!instancesBusy && !activeQuery && items?.length === 0 && (
                   <p className="text-sm text-base-content/60">
                     No SSM-managed instances in {region}.
                   </p>
                 )}
 
-                {!instancesBusy &&
-                  instances &&
-                  instances.length > 0 &&
-                  visibleInstances?.length === 0 && (
-                    <p className="text-sm text-base-content/60">
-                      No instances match “{query.trim()}”.
-                    </p>
-                  )}
+                {!instancesBusy && activeQuery && items?.length === 0 && (
+                  <p className="text-sm text-base-content/60">
+                    No instances match “{activeQuery}”.
+                  </p>
+                )}
 
-                {pageItems.length > 0 && (
+                {items && items.length > 0 && (
                   <div className="overflow-x-auto">
                     <table className="table table-sm">
                       <thead>
@@ -433,7 +515,7 @@ export default function App() {
                         </tr>
                       </thead>
                       <tbody>
-                        {pageItems.map((instance) => (
+                        {items.map((instance) => (
                           <tr key={instance.instance_id}>
                             <td>
                               <StatusBadge status={instance.ping_status} />
@@ -484,31 +566,24 @@ export default function App() {
                   </div>
                 )}
 
-                {pageCount > 1 && (
-                  <div className="join flex justify-center">
+                {hasMore && (
+                  <div className="flex justify-center">
                     <button
                       type="button"
-                      className="btn join-item btn-sm"
-                      disabled={currentPage <= 1}
-                      onClick={() => setPage(currentPage - 1)}
+                      className="btn btn-sm"
+                      onClick={() => void loadMore()}
+                      disabled={loadingMore}
                     >
-                      « Prev
-                    </button>
-                    <span className="btn join-item btn-sm btn-disabled">
-                      Page {currentPage} of {pageCount}
-                    </span>
-                    <button
-                      type="button"
-                      className="btn join-item btn-sm"
-                      disabled={currentPage >= pageCount}
-                      onClick={() => setPage(currentPage + 1)}
-                    >
-                      Next »
+                      {loadingMore ? (
+                        <span className="loading loading-spinner loading-xs" />
+                      ) : (
+                        `Load more (${PAGE_SIZE} at a time)`
+                      )}
                     </button>
                   </div>
                 )}
 
-                {instances && instances.length > 0 && (
+                {items && items.length > 0 && (
                   <p className="text-xs text-base-content/50">
                     SSM-managed nodes only — stopped, terminated and
                     never-registered EC2 instances are not listed.
@@ -626,41 +701,27 @@ function ProfileMenu({
   );
 }
 
-/** Every whitespace-separated term must appear in some searchable field. */
-function matchesTerms(instance: SsmInstance, terms: string[]): boolean {
-  const haystack = [
-    instance.instance_id,
-    instance.computer_name ?? "",
-    instance.ip_address ?? "",
-    instance.platform_name ?? "",
-    instance.platform_type ?? "",
-    instance.platform_version ?? "",
-    instance.iam_role ?? "",
-    instance.resource_type ?? "",
-  ]
-    .join(" ")
-    .toLowerCase();
-
-  return terms.every(
-    (term) => haystack.includes(term) || isSubsequence(term, haystack),
-  );
-}
-
 /**
- * Loose fallback so `web01` still finds `web-server-01` when the exact
- * substring is absent.
+ * Appends `incoming` to `existing`, skipping ids already present.
+ *
+ * Registrations changing between pages can repeat a node, which would also
+ * collide on the React row key.
  */
-function isSubsequence(needle: string, haystack: string): boolean {
-  if (needle.length === 0) return true;
+function mergeById(
+  existing: SsmInstance[],
+  incoming: SsmInstance[],
+): SsmInstance[] {
+  const seen = new Set(existing.map((instance) => instance.instance_id));
+  const merged = [...existing];
 
-  let index = 0;
-  for (const character of haystack) {
-    if (character === needle[index]) {
-      index += 1;
-      if (index === needle.length) return true;
+  for (const instance of incoming) {
+    if (!seen.has(instance.instance_id)) {
+      seen.add(instance.instance_id);
+      merged.push(instance);
     }
   }
-  return false;
+
+  return merged;
 }
 
 function StatusBadge({ status }: { status: string | null }) {
