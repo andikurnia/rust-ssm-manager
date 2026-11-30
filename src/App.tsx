@@ -126,6 +126,8 @@ export default function App() {
   /** What was actually submitted; empty means browsing rather than searching. */
   const [activeQuery, setActiveQuery] = useState("");
   const [session, setSession] = useState<ActiveSession | null>(null);
+  /** Bumped to make the readiness check run again without changing profile. */
+  const [checkNonce, setCheckNonce] = useState(0);
 
   const profile = profiles?.find((p) => p.name === selected) ?? null;
 
@@ -144,6 +146,10 @@ export default function App() {
           ? prev
           : (nextProfiles[0]?.name ?? null),
       );
+      // Refresh has to re-run the readiness check too: `selected` is preserved
+      // above, so without this a sign-in done in the terminal would never be
+      // noticed and the profile would stay "not ready" forever.
+      setCheckNonce((nonce) => nonce + 1);
     } catch (cause) {
       setError(String(cause));
     } finally {
@@ -262,7 +268,13 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [selected]);
+  }, [selected, checkNonce]);
+
+  /** Re-runs the readiness check for the current profile. */
+  const recheck = useCallback(
+    () => setCheckNonce((nonce) => nonce + 1),
+    [],
+  );
 
   const regionOptions = useMemo(() => {
     const options = new Set(COMMON_REGIONS);
@@ -485,7 +497,11 @@ export default function App() {
           )}
 
           {profile && check && !check.ready && (
-            <NotReadyCard profile={profile} check={check} />
+            <NotReadyCard
+              profile={profile}
+              check={check}
+              onRecheck={recheck}
+            />
           )}
 
           {profile && region && check?.ready && (
@@ -979,13 +995,18 @@ function Field({
 function NotReadyCard({
   profile,
   check,
+  onRecheck,
 }: {
   profile: Profile;
   check: ProfileCheck;
+  onRecheck: () => void;
 }) {
   const [confirming, setConfirming] = useState(false);
   const [launching, setLaunching] = useState(false);
   const [launchError, setLaunchError] = useState<string | null>(null);
+  // Set once a terminal has been handed the command: from here the sign-in
+  // happens in another application, so the only thing left is to watch for it.
+  const [watching, setWatching] = useState(false);
 
   const command = check.launch_command;
 
@@ -995,12 +1016,21 @@ function NotReadyCard({
     try {
       await openLoginTerminal(profile.name);
       setConfirming(false);
+      setWatching(true);
     } catch (cause) {
       setLaunchError(String(cause));
     } finally {
       setLaunching(false);
     }
   };
+
+  useEffect(() => {
+    if (!watching) return;
+    // Local file reads only — cheap, and it stops the moment this card
+    // unmounts, which is exactly when the profile becomes ready.
+    const timer = window.setInterval(() => onRecheck(), 2000);
+    return () => window.clearInterval(timer);
+  }, [watching, onRecheck]);
 
   return (
     <>
@@ -1041,6 +1071,13 @@ function NotReadyCard({
               <Icon name="terminal" className="size-4" />
               Open terminal to sign in
             </button>
+          )}
+
+          {watching && (
+            <div className="flex items-center gap-2 text-xs text-base-content/60">
+              <span className="loading loading-spinner loading-xs" />
+              Waiting for the sign-in to finish…
+            </div>
           )}
         </div>
       </div>
