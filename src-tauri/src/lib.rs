@@ -1,4 +1,5 @@
 pub mod aws;
+pub mod launch;
 pub mod pty;
 
 use aws::instances::{InstancePage, SsmInstance};
@@ -57,6 +58,19 @@ async fn search_instances(
     aws::instances::search(&profile, &region, &query).await
 }
 
+/// Opens the user's default terminal with this profile's sign-in command.
+///
+/// The profile *name* comes in, not the command: `launch_command_for` rebuilds
+/// it from configuration and refuses names that are not shell-safe, so this
+/// cannot be used to run something arbitrary.
+#[tauri::command]
+fn open_login_terminal(profile: String) -> Result<(), String> {
+    let command = aws::profiles::launch_command_for(&profile)
+        .ok_or_else(|| format!("profile '{profile}' has no command that could sign it in"))?;
+
+    launch::open_default_terminal(&command)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -68,6 +82,7 @@ pub fn run() {
             effective_region,
             list_instances,
             search_instances,
+            open_login_terminal,
             pty::start_session,
             pty::pty_write,
             pty::pty_resize,

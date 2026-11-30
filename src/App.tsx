@@ -14,6 +14,7 @@ import {
   kindLabel,
   listInstances,
   listProfiles,
+  openLoginTerminal,
   searchInstances,
   type AwsEnv,
   type InstanceTag,
@@ -982,36 +983,134 @@ function NotReadyCard({
   profile: Profile;
   check: ProfileCheck;
 }) {
+  const [confirming, setConfirming] = useState(false);
+  const [launching, setLaunching] = useState(false);
+  const [launchError, setLaunchError] = useState<string | null>(null);
+
+  const command = check.launch_command;
+
+  const launch = async () => {
+    setLaunching(true);
+    setLaunchError(null);
+    try {
+      await openLoginTerminal(profile.name);
+      setConfirming(false);
+    } catch (cause) {
+      setLaunchError(String(cause));
+    } finally {
+      setLaunching(false);
+    }
+  };
+
   return (
-    <div className="card border border-base-300 bg-base-200">
-      <div className="card-body items-center gap-3 py-8 text-center">
-        <Icon name="alertTriangle" className="size-8 text-warning" />
+    <>
+      <div className="card border border-base-300 bg-base-200">
+        <div className="card-body items-center gap-3 py-8 text-center">
+          <Icon name="alertTriangle" className="size-8 text-warning" />
 
-        <div className="space-y-1">
-          <h3 className="card-title justify-center">{check.headline}</h3>
-          <p className="max-w-lg text-sm text-base-content/70">
-            <span className="font-mono">{profile.name}</span> is a{" "}
-            <span className="font-mono">{kindLabel[profile.kind]}</span>{" "}
-            profile and cannot authenticate yet.
-          </p>
+          <div className="space-y-1">
+            <h3 className="card-title justify-center">{check.headline}</h3>
+            <p className="max-w-lg text-sm text-base-content/70">
+              <span className="font-mono">{profile.name}</span> is a{" "}
+              <span className="font-mono">{kindLabel[profile.kind]}</span>{" "}
+              profile and cannot authenticate yet.
+            </p>
+          </div>
+
+          {/* Steps replace the notes here: the headline already states what is
+              wrong, and the notes repeat the same commands the steps give. */}
+          {check.sign_in_steps.length > 0 && (
+            <ol className="w-full max-w-lg space-y-2 text-left text-sm">
+              {check.sign_in_steps.map((step, index) => (
+                <li key={step} className="flex gap-2">
+                  <span className="badge badge-ghost badge-xs mt-0.5 shrink-0 font-mono">
+                    {index + 1}
+                  </span>
+                  <span>{step}</span>
+                </li>
+              ))}
+            </ol>
+          )}
+
+          {command && (
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={() => setConfirming(true)}
+            >
+              <Icon name="terminal" className="size-4" />
+              Open terminal to sign in
+            </button>
+          )}
         </div>
-
-        {/* Steps replace the notes here: the headline already states what is
-            wrong, and the notes repeat the same commands the steps give. */}
-        {check.sign_in_steps.length > 0 && (
-          <ol className="w-full max-w-lg space-y-2 text-left text-sm">
-            {check.sign_in_steps.map((step, index) => (
-              <li key={step} className="flex gap-2">
-                <span className="badge badge-ghost badge-xs mt-0.5 shrink-0 font-mono">
-                  {index + 1}
-                </span>
-                <span>{step}</span>
-              </li>
-            ))}
-          </ol>
-        )}
       </div>
-    </div>
+
+      {/* Confirmation first: this hands a command to another application, so
+          the user should see exactly what will run before it does. */}
+      {confirming && command && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black/50"
+            aria-hidden="true"
+            onClick={() => setConfirming(false)}
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Open your default terminal"
+            className="relative w-full max-w-md rounded-box border border-base-300 bg-base-100 p-5 shadow-xl"
+          >
+            <h3 className="text-base font-semibold">
+              Open your default terminal?
+            </h3>
+            <p className="mt-2 text-sm text-base-content/70">
+              This starts the terminal application your operating system has set
+              as default, and runs:
+            </p>
+            <pre className="mt-2 overflow-x-auto rounded-box bg-base-200 p-3 text-left font-mono text-sm">
+              {command}
+            </pre>
+            <p className="mt-2 text-xs text-base-content/60">
+              It runs outside this app. When it finishes, come back and press
+              Refresh.
+            </p>
+
+            {launchError && (
+              <div
+                role="alert"
+                className="alert alert-error alert-soft mt-3 text-sm"
+              >
+                <span>{launchError}</span>
+              </div>
+            )}
+
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => setConfirming(false)}
+                disabled={launching}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => void launch()}
+                disabled={launching}
+              >
+                {launching ? (
+                  <span className="loading loading-spinner loading-xs" />
+                ) : (
+                  <Icon name="terminal" className="size-4" />
+                )}
+                Open terminal
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 

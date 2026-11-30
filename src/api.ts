@@ -42,6 +42,8 @@ export type ProfileCheck = {
   notes: string[];
   /** Ordered, kind-specific instructions for authenticating this profile. */
   sign_in_steps: string[];
+  /** Command the sign-in button runs, or null when there is none to run. */
+  launch_command: string | null;
   token_expires_at: string | null;
 };
 
@@ -106,6 +108,13 @@ export const searchInstances = (
   region: string | null,
   query: string,
 ) => invoke<SsmInstance[]>("search_instances", { profile, region, query });
+
+/** Opens the OS default terminal with this profile's sign-in command.
+ *
+ *  The profile *name* is sent, not the command — Rust rebuilds it from
+ *  configuration and refuses names that are not shell-safe. */
+export const openLoginTerminal = (profile: string) =>
+  invoke<void>("open_login_terminal", { profile });
 
 /** Resolves to the session id once the plugin is running. */
 export const startSession = (

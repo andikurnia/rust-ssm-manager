@@ -94,6 +94,10 @@ pub struct ProfileCheck {
     ///
     /// Separate from `notes`: notes say what is wrong, these say what to do.
     pub sign_in_steps: Vec<String>,
+    /// The command a helper button should run, when the fix is a CLI command
+    /// we are willing to hand to a shell. `None` for chains repaired by editing
+    /// a config file, and for names that are not shell-safe.
+    pub launch_command: Option<String>,
     pub token_expires_at: Option<String>,
 }
 
@@ -487,8 +491,59 @@ pub fn check(name: &str) -> Result<ProfileCheck, String> {
         headline,
         notes,
         sign_in_steps: sign_in_steps(profile),
+        launch_command: launch_command(profile),
         token_expires_at,
     })
+}
+
+/// The CLI command that fixes this profile, when it is safe to hand to a shell.
+///
+/// `None` when the fix is editing a config file, or when the profile name
+/// contains characters we will not interpolate into a command.
+fn launch_command(profile: &Profile) -> Option<String> {
+    if !shell_safe(&profile.name) {
+        return None;
+    }
+
+    let name = &profile.name;
+
+    match profile.kind {
+        ProfileKind::Login => Some(format!("aws login --profile {name}")),
+
+        ProfileKind::Sso | ProfileKind::SsoSession => Some(match profile.sso_session.as_deref() {
+            Some(session) if shell_safe(session) => {
+                format!("aws sso login --sso-session {session}")
+            }
+            // `--profile` also resolves a session-referencing profile, and is
+            // the only option when the session name itself is not safe.
+            _ => format!("aws sso login --profile {name}"),
+        }),
+
+        ProfileKind::Incomplete => Some(format!("aws configure --profile {name}")),
+
+        // A broken chain is repaired in the config file, and static keys are
+        // already usable — neither has a command to run.
+        ProfileKind::AssumeRole | ProfileKind::Static => None,
+    }
+}
+
+/// Characters we are willing to interpolate into a shell command.
+fn shell_safe(value: &str) -> bool {
+    !value.is_empty()
+        && value
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '+' | '@'))
+}
+
+/// The launch command for a named profile.
+///
+/// Re-reads configuration rather than accepting a command, so the IPC surface
+/// cannot be used to run something arbitrary.
+pub fn launch_command_for(name: &str) -> Option<String> {
+    build_profiles(&load_files())
+        .iter()
+        .find(|profile| profile.name == name)
+        .and_then(launch_command)
 }
 
 fn login_hint(profile: &Profile) -> String {
@@ -860,6 +915,48 @@ sso_region = eu-west-1
         let empty = steps("empty");
         assert!(empty[0].contains("aws configure --profile empty"));
         assert!(empty[0].contains("aws configure sso --profile empty"));
+    }
+
+    #[test]
+    fn launch_command_matches_the_kind_and_refuses_unsafe_names() {
+        let files = ConfigFiles {
+            config: parse_ini(
+                "[default]\nlogin_session = arn:aws:iam::555555555555:user/me\n\
+                 [profile sso]\nsso_session = corp\n\
+                 [sso-session corp]\nsso_start_url = https://x/start\n\
+                 [profile role]\nrole_arn = arn:aws:iam::999999999999:role/Admin\nsource_profile = default\n\
+                 [profile empty]\nregion = us-east-1\n\
+                 [profile bad name]\nregion = us-east-1\n",
+            ),
+            credentials: Sections::new(),
+        };
+        let profiles = build_profiles(&files);
+        let command = |name: &str| {
+            launch_command(
+                profiles
+                    .iter()
+                    .find(|profile| profile.name == name)
+                    .unwrap(),
+            )
+        };
+
+        assert_eq!(
+            command("default").as_deref(),
+            Some("aws login --profile default")
+        );
+        // A resolvable session name is preferred over the profile name.
+        assert_eq!(
+            command("sso").as_deref(),
+            Some("aws sso login --sso-session corp")
+        );
+        assert_eq!(
+            command("empty").as_deref(),
+            Some("aws configure --profile empty")
+        );
+        // A broken chain is fixed in the config file, not from a prompt.
+        assert_eq!(command("role"), None);
+        // A name we would have to interpolate into a shell string.
+        assert_eq!(command("bad name"), None);
     }
 
     #[test]
