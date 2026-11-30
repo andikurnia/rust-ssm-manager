@@ -109,12 +109,12 @@ export const searchInstances = (
   query: string,
 ) => invoke<SsmInstance[]>("search_instances", { profile, region, query });
 
-/** Opens the OS default terminal with this profile's sign-in command.
+/** Runs the profile's sign-in command in an in-app terminal.
  *
  *  The profile *name* is sent, not the command — Rust rebuilds it from
  *  configuration and refuses names that are not shell-safe. */
-export const openLoginTerminal = (profile: string) =>
-  invoke<void>("open_login_terminal", { profile });
+export const runSignIn = (profile: string, onOutput: Channel<ArrayBuffer>) =>
+  invoke<string>("run_sign_in", { profile, onOutput });
 
 /** Resolves to the session id once the plugin is running. */
 export const startSession = (

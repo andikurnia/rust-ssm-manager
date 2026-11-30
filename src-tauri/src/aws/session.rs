@@ -87,6 +87,16 @@ pub struct Started {
     pub endpoint: String,
 }
 
+/// A server-side SSM session, kept so the PTY layer knows what to terminate
+/// when the process ends. A command spawned for its own sake — a sign-in — has
+/// no session and is therefore absent.
+#[derive(Debug, Clone)]
+pub struct ServerSession {
+    pub profile: String,
+    pub region: String,
+    pub id: String,
+}
+
 pub fn response_json(started: &Started) -> String {
     serde_json::to_string(&StartSessionResponse {
         session_id: &started.session_id,

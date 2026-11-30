@@ -1,29 +1,34 @@
-//! Runs `session-manager-plugin` inside a PTY and streams its output to the UI.
+//! Runs a child process inside a PTY and streams its output to the UI.
 //!
-//! A PTY is not optional here: without a real TTY the plugin falls back to a
+//! Two things use it: `session-manager-plugin`, which opens an SSM session, and
+//! one-off commands such as `aws login`.
+//!
+//! A PTY is not optional for the plugin: without a real TTY it falls back to a
 //! fixed 300x100 terminal on Unix and gets no keyboard input at all on Windows
 //! (it opens `CONIN$`).
 
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use portable_pty::{CommandBuilder, MasterPty, PtySize, native_pty_system};
 use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::{AppHandle, Emitter, Manager, State};
 
-use crate::aws::session::{self, Started};
+use crate::aws::session::{self, ServerSession};
 
-/// Emitted when the plugin exits on its own (the user typed `exit`, the remote
-/// shell died). The frontend reacts by calling `pty_kill`, which is the single
-/// cleanup path for every way a session can end.
+/// Emitted when the child exits on its own — the user typed `exit`, the remote
+/// shell died, or the command finished. The frontend reacts by calling
+/// `pty_kill`, which is the single cleanup path for every way a process ends.
 pub const ENDED_EVENT: &str = "ssm-session-ended";
 
 const READ_BUFFER: usize = 4096;
 
 struct Live {
-    profile: String,
-    region: String,
+    /// The server-side SSM session to tear down on kill. `None` for a process
+    /// spawned for its own sake, such as a sign-in — there is no session.
+    server_session: Option<ServerSession>,
     writer: Mutex<Box<dyn Write + Send>>,
     master: Mutex<Box<dyn MasterPty + Send>>,
     child: Mutex<Box<dyn portable_pty::Child + Send + Sync>>,
@@ -32,9 +37,14 @@ struct Live {
 #[derive(Default)]
 pub struct PtyRegistry {
     sessions: Mutex<HashMap<String, Live>>,
+    next_id: AtomicU64,
 }
 
 impl PtyRegistry {
+    fn allocate_id(&self) -> String {
+        format!("pty-{}", self.next_id.fetch_add(1, Ordering::Relaxed))
+    }
+
     fn insert(&self, id: String, live: Live) {
         self.sessions
             .lock()
@@ -75,7 +85,7 @@ impl PtyRegistry {
             .map_err(|err| format!("could not resize the session: {err}"))
     }
 
-    /// Removes the session so it can be torn down outside the lock.
+    /// Removes the process so it can be torn down outside the lock.
     fn take(&self, id: &str) -> Option<Live> {
         self.sessions.lock().expect("session registry").remove(id)
     }
@@ -99,24 +109,69 @@ pub async fn start_session(
 
     let started = session::start(&profile, &region, &target).await?;
 
+    let args = session::plugin_args(
+        &session::response_json(&started),
+        &region,
+        &profile,
+        &session::request_json(&target),
+        &started.endpoint,
+    );
+
     match spawn(
         &app,
         &registry,
         Spawn {
-            plugin: &plugin,
-            started: &started,
-            profile: &profile,
-            region: &region,
-            target: &target,
+            program: plugin,
+            args,
+            server_session: Some(ServerSession {
+                profile: profile.clone(),
+                region: region.clone(),
+                id: started.session_id.clone(),
+            }),
             output: on_output,
         },
     ) {
-        Ok(session_id) => Ok(session_id),
+        Ok(id) => Ok(id),
         Err(err) => {
             let _ = session::terminate(&profile, &region, &started.session_id).await;
             Err(err)
         }
     }
+}
+
+/// Runs a profile's sign-in command in a PTY, so the output is visible in the
+/// app and the exit can be watched.
+///
+/// The command comes from configuration rather than the caller, so this cannot
+/// be bent into running something arbitrary.
+#[tauri::command]
+pub async fn run_sign_in(
+    app: AppHandle,
+    registry: State<'_, PtyRegistry>,
+    profile: String,
+    on_output: Channel<InvokeResponseBody>,
+) -> Result<String, String> {
+    let command = crate::aws::profiles::launch_command_for(&profile)
+        .ok_or_else(|| format!("profile '{profile}' has no command that could sign it in"))?;
+
+    // `launch_command` only emits shell-safe tokens — no whitespace inside a
+    // value — so splitting is exact and needs no shell of our own.
+    let mut parts = command.split_whitespace();
+    let program = parts
+        .next()
+        .ok_or_else(|| "the sign-in command was empty".to_string())?;
+    let args: Vec<String> = parts.map(str::to_string).collect();
+
+    spawn(
+        &app,
+        &registry,
+        Spawn {
+            program: program.into(),
+            args,
+            server_session: None,
+            output: on_output,
+        },
+    )
 }
 
 #[tauri::command]
@@ -138,8 +193,8 @@ pub fn pty_resize(
     registry.resize(&session_id, cols, rows)
 }
 
-/// The one cleanup path: closes the PTY, stops the plugin, and terminates the
-/// session server-side. Safe to call more than once.
+/// The one cleanup path: closes the PTY, stops the child, and terminates any
+/// server-side session. Safe to call more than once.
 #[tauri::command]
 pub async fn pty_kill(app: AppHandle, session_id: String) -> Result<(), String> {
     let registry = app.state::<PtyRegistry>();
@@ -148,8 +203,8 @@ pub async fn pty_kill(app: AppHandle, session_id: String) -> Result<(), String> 
         return Ok(());
     };
 
-    // Dropping the writer closes stdin, which is what makes the plugin wind
-    // down; killing the child is the backstop for a plugin that ignores it.
+    // Dropping the writer closes stdin, which is what makes the child wind
+    // down; killing it is the backstop for one that ignores that.
     drop(live.writer.into_inner().ok());
     if let Ok(mut child) = live.child.into_inner() {
         let _ = child.kill();
@@ -157,28 +212,26 @@ pub async fn pty_kill(app: AppHandle, session_id: String) -> Result<(), String> 
     drop(live.master.into_inner().ok());
 
     // Best effort: the session may already be gone (idle timeout, `~.`).
-    let _ = session::terminate(&live.profile, &live.region, &session_id).await;
+    if let Some(server) = live.server_session {
+        let _ = session::terminate(&server.profile, &server.region, &server.id).await;
+    }
 
     Ok(())
 }
 
 /// Everything `spawn` needs that is not the app or the registry.
-struct Spawn<'a> {
-    plugin: &'a std::path::Path,
-    started: &'a Started,
-    profile: &'a str,
-    region: &'a str,
-    target: &'a str,
+struct Spawn {
+    program: std::path::PathBuf,
+    args: Vec<String>,
+    server_session: Option<ServerSession>,
     output: Channel<InvokeResponseBody>,
 }
 
-fn spawn(app: &AppHandle, registry: &PtyRegistry, spec: Spawn<'_>) -> Result<String, String> {
+fn spawn(app: &AppHandle, registry: &PtyRegistry, spec: Spawn) -> Result<String, String> {
     let Spawn {
-        plugin,
-        started,
-        profile,
-        region,
-        target,
+        program,
+        args,
+        server_session,
         output,
     } = spec;
 
@@ -191,22 +244,16 @@ fn spawn(app: &AppHandle, registry: &PtyRegistry, spec: Spawn<'_>) -> Result<Str
         })
         .map_err(|err| format!("could not open a terminal: {err}"))?;
 
-    let mut command = CommandBuilder::new(plugin);
+    let mut command = CommandBuilder::new(program);
     command.env("TERM", "xterm-256color");
-    for arg in session::plugin_args(
-        &session::response_json(started),
-        region,
-        profile,
-        &session::request_json(target),
-        &started.endpoint,
-    ) {
+    for arg in args {
         command.arg(arg);
     }
 
     let child = pair
         .slave
         .spawn_command(command)
-        .map_err(|err| format!("could not start the session plugin: {err}"))?;
+        .map_err(|err| format!("could not start the process: {err}"))?;
 
     // The reader only sees EOF once the slave side is closed, so drop ours.
     drop(pair.slave);
@@ -220,8 +267,8 @@ fn spawn(app: &AppHandle, registry: &PtyRegistry, spec: Spawn<'_>) -> Result<Str
         .try_clone_reader()
         .map_err(|err| format!("could not open session output: {err}"))?;
 
-    let session_id = started.session_id.clone();
-    let ended_id = session_id.clone();
+    let id = registry.allocate_id();
+    let ended_id = id.clone();
     let ended_app = app.clone();
 
     std::thread::Builder::new()
@@ -242,21 +289,20 @@ fn spawn(app: &AppHandle, registry: &PtyRegistry, spec: Spawn<'_>) -> Result<Str
                     Err(_) => break,
                 }
             }
-            // Tell the UI the session is over so it can run the cleanup path.
+            // Tell the UI the process is over so it can run the cleanup path.
             let _ = ended_app.emit(ENDED_EVENT, ended_id);
         })
         .map_err(|err| format!("could not start the session reader: {err}"))?;
 
     registry.insert(
-        session_id.clone(),
+        id.clone(),
         Live {
-            profile: profile.to_string(),
-            region: region.to_string(),
+            server_session,
             writer: Mutex::new(writer),
             master: Mutex::new(pair.master),
             child: Mutex::new(child),
         },
     );
 
-    Ok(session_id)
+    Ok(id)
 }

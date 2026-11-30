@@ -14,7 +14,6 @@ import {
   kindLabel,
   listInstances,
   listProfiles,
-  openLoginTerminal,
   searchInstances,
   type AwsEnv,
   type InstanceTag,
@@ -126,6 +125,7 @@ export default function App() {
   /** What was actually submitted; empty means browsing rather than searching. */
   const [activeQuery, setActiveQuery] = useState("");
   const [session, setSession] = useState<ActiveSession | null>(null);
+  const [signIn, setSignIn] = useState<string | null>(null);
   /** Bumped to make the readiness check run again without changing profile. */
   const [checkNonce, setCheckNonce] = useState(0);
 
@@ -162,10 +162,11 @@ export default function App() {
   }, [load]);
 
   // Switching profile drops any region picked for the previous one, along with
-  // the search text and any open session.
+  // the search text and any open session or sign-in.
   useEffect(() => {
     setRegionChoice(null);
     setSession(null);
+    setSignIn(null);
     setQuery("");
     setActiveQuery("");
   }, [selected]);
@@ -249,14 +250,18 @@ export default function App() {
     };
   }, [selected, region, check?.ready, activeQuery, reloadNonce]);
 
+  // Clear the previous profile's result only when the profile itself changes.
+  // A re-check has to leave the current result on screen: clearing it here
+  // would unmount whatever depends on `check`, and a sign-in started from the
+  // not-ready card would lose its own state every time it polled.
   useEffect(() => {
-    if (!selected) {
-      setCheck(null);
-      return;
-    }
+    setCheck(null);
+  }, [selected]);
+
+  useEffect(() => {
+    if (!selected) return;
 
     let cancelled = false;
-    setCheck(null);
     checkProfile(selected)
       .then((result) => {
         if (!cancelled) setCheck(result);
@@ -500,7 +505,7 @@ export default function App() {
             <NotReadyCard
               profile={profile}
               check={check}
-              onRecheck={recheck}
+              onSignIn={() => setSignIn(profile.name)}
             />
           )}
 
@@ -769,10 +774,44 @@ export default function App() {
           </div>
           <div className="min-h-0 flex-1 p-2">
             <Terminal
+              mode="session"
               profile={selected}
               region={region}
               target={session.target}
               onEnded={() => setSession(null)}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Sign-in runs in-app so the output is visible and the exit can be
+          watched — the pane stays open on exit so a failure is readable. */}
+      {signIn && (
+        <div className="fixed inset-0 z-50 flex flex-col bg-base-100">
+          <div className="navbar border-b border-base-300 bg-base-200 px-4">
+            <div className="flex-1">
+              <h2 className="text-sm font-semibold">Sign in — {signIn}</h2>
+              <p className="text-xs text-base-content/60">
+                The command runs here; when it finishes, close this pane.
+              </p>
+            </div>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => {
+                setSignIn(null);
+                recheck();
+              }}
+            >
+              <Icon name="close" className="size-3.5" />
+              Done
+            </button>
+          </div>
+          <div className="min-h-0 flex-1 p-2">
+            <Terminal
+              mode="signin"
+              profile={signIn}
+              onEnded={() => recheck()}
             />
           </div>
         </div>
@@ -995,159 +1034,53 @@ function Field({
 function NotReadyCard({
   profile,
   check,
-  onRecheck,
+  onSignIn,
 }: {
   profile: Profile;
   check: ProfileCheck;
-  onRecheck: () => void;
+  onSignIn: () => void;
 }) {
-  const [confirming, setConfirming] = useState(false);
-  const [launching, setLaunching] = useState(false);
-  const [launchError, setLaunchError] = useState<string | null>(null);
-  // Set once a terminal has been handed the command: from here the sign-in
-  // happens in another application, so the only thing left is to watch for it.
-  const [watching, setWatching] = useState(false);
-
-  const command = check.launch_command;
-
-  const launch = async () => {
-    setLaunching(true);
-    setLaunchError(null);
-    try {
-      await openLoginTerminal(profile.name);
-      setConfirming(false);
-      setWatching(true);
-    } catch (cause) {
-      setLaunchError(String(cause));
-    } finally {
-      setLaunching(false);
-    }
-  };
-
-  useEffect(() => {
-    if (!watching) return;
-    // Local file reads only — cheap, and it stops the moment this card
-    // unmounts, which is exactly when the profile becomes ready.
-    const timer = window.setInterval(() => onRecheck(), 2000);
-    return () => window.clearInterval(timer);
-  }, [watching, onRecheck]);
-
   return (
-    <>
-      <div className="card border border-base-300 bg-base-200">
-        <div className="card-body items-center gap-3 py-8 text-center">
-          <Icon name="alertTriangle" className="size-8 text-warning" />
+    <div className="card border border-base-300 bg-base-200">
+      <div className="card-body items-center gap-3 py-8 text-center">
+        <Icon name="alertTriangle" className="size-8 text-warning" />
 
-          <div className="space-y-1">
-            <h3 className="card-title justify-center">{check.headline}</h3>
-            <p className="max-w-lg text-sm text-base-content/70">
-              <span className="font-mono">{profile.name}</span> is a{" "}
-              <span className="font-mono">{kindLabel[profile.kind]}</span>{" "}
-              profile and cannot authenticate yet.
-            </p>
-          </div>
-
-          {/* Steps replace the notes here: the headline already states what is
-              wrong, and the notes repeat the same commands the steps give. */}
-          {check.sign_in_steps.length > 0 && (
-            <ol className="w-full max-w-lg space-y-2 text-left text-sm">
-              {check.sign_in_steps.map((step, index) => (
-                <li key={step} className="flex gap-2">
-                  <span className="badge badge-ghost badge-xs mt-0.5 shrink-0 font-mono">
-                    {index + 1}
-                  </span>
-                  <span>{step}</span>
-                </li>
-              ))}
-            </ol>
-          )}
-
-          {command && (
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              onClick={() => setConfirming(true)}
-            >
-              <Icon name="terminal" className="size-4" />
-              Open terminal to sign in
-            </button>
-          )}
-
-          {watching && (
-            <div className="flex items-center gap-2 text-xs text-base-content/60">
-              <span className="loading loading-spinner loading-xs" />
-              Waiting for the sign-in to finish…
-            </div>
-          )}
+        <div className="space-y-1">
+          <h3 className="card-title justify-center">{check.headline}</h3>
+          <p className="max-w-lg text-sm text-base-content/70">
+            <span className="font-mono">{profile.name}</span> is a{" "}
+            <span className="font-mono">{kindLabel[profile.kind]}</span>{" "}
+            profile and cannot authenticate yet.
+          </p>
         </div>
-      </div>
 
-      {/* Confirmation first: this hands a command to another application, so
-          the user should see exactly what will run before it does. */}
-      {confirming && command && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div
-            className="absolute inset-0 bg-black/50"
-            aria-hidden="true"
-            onClick={() => setConfirming(false)}
-          />
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Open your default terminal"
-            className="relative w-full max-w-md rounded-box border border-base-300 bg-base-100 p-5 shadow-xl"
+        {/* Steps replace the notes here: the headline already states what is
+            wrong, and the notes repeat the same commands the steps give. */}
+        {check.sign_in_steps.length > 0 && (
+          <ol className="w-full max-w-lg space-y-2 text-left text-sm">
+            {check.sign_in_steps.map((step, index) => (
+              <li key={step} className="flex gap-2">
+                <span className="badge badge-ghost badge-xs mt-0.5 shrink-0 font-mono">
+                  {index + 1}
+                </span>
+                <span>{step}</span>
+              </li>
+            ))}
+          </ol>
+        )}
+
+        {check.launch_command && (
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            onClick={onSignIn}
           >
-            <h3 className="text-base font-semibold">
-              Open your default terminal?
-            </h3>
-            <p className="mt-2 text-sm text-base-content/70">
-              This starts the terminal application your operating system has set
-              as default, and runs:
-            </p>
-            <pre className="mt-2 overflow-x-auto rounded-box bg-base-200 p-3 text-left font-mono text-sm">
-              {command}
-            </pre>
-            <p className="mt-2 text-xs text-base-content/60">
-              It runs outside this app. When it finishes, come back and press
-              Refresh.
-            </p>
-
-            {launchError && (
-              <div
-                role="alert"
-                className="alert alert-error alert-soft mt-3 text-sm"
-              >
-                <span>{launchError}</span>
-              </div>
-            )}
-
-            <div className="mt-4 flex justify-end gap-2">
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => setConfirming(false)}
-                disabled={launching}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary btn-sm"
-                onClick={() => void launch()}
-                disabled={launching}
-              >
-                {launching ? (
-                  <span className="loading loading-spinner loading-xs" />
-                ) : (
-                  <Icon name="terminal" className="size-4" />
-                )}
-                Open terminal
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </>
+            <Icon name="terminal" className="size-4" />
+            Sign in here
+          </button>
+        )}
+      </div>
+    </div>
   );
 }
 

@@ -6,17 +6,33 @@ import { FitAddon } from "@xterm/addon-fit";
 import { Terminal as XTerm } from "@xterm/xterm";
 import { useEffect, useRef, useState } from "react";
 
-import { ptyKill, ptyResize, ptyWrite, startSession } from "../api";
+import { ptyKill, ptyResize, ptyWrite, runSignIn, startSession } from "../api";
 
-type Props = {
+type SessionProps = {
+  mode: "session";
   profile: string;
   region: string;
   target: string;
-  /** Called when the session ends by itself so the caller can close the pane. */
+  /** Called when the session ends by itself so the caller can react. */
   onEnded: () => void;
 };
 
-export default function Terminal({ profile, region, target, onEnded }: Props) {
+type SignInProps = {
+  mode: "signin";
+  profile: string;
+  /** Called when the command exits so the caller can re-check credentials. */
+  onEnded: () => void;
+};
+
+type Props = SessionProps | SignInProps;
+
+export default function Terminal(props: Props) {
+  const { mode, profile, onEnded } = props;
+  // Unavailable in sign-in mode; kept as plain strings so the effect below has
+  // stable, primitive dependencies either way.
+  const region = props.mode === "session" ? props.region : "";
+  const target = props.mode === "session" ? props.target : "";
+
   const hostRef = useRef<HTMLDivElement>(null);
   // StartSession is a network round trip; without this the pane is just blank.
   const [connecting, setConnecting] = useState(true);
@@ -58,10 +74,15 @@ export default function Terminal({ profile, region, target, onEnded }: Props) {
       if (!disposed) term.write(new Uint8Array(bytes));
     };
 
-    startSession(profile, region, target, output)
+    const started =
+      mode === "session"
+        ? startSession(profile, region, target, output)
+        : runSignIn(profile, output);
+
+    started
       .then((id) => {
         if (disposed) {
-          // Unmounted before the session was ready; do not leak it.
+          // Unmounted before the process was ready; do not leak it.
           void ptyKill(id).catch(() => {});
           return;
         }
@@ -102,7 +123,7 @@ export default function Terminal({ profile, region, target, onEnded }: Props) {
       term.dispose();
       if (sessionId) void ptyKill(sessionId).catch(() => {});
     };
-  }, [profile, region, target]);
+  }, [mode, profile, region, target]);
 
   return (
     <div className="relative h-full w-full">
@@ -110,7 +131,11 @@ export default function Terminal({ profile, region, target, onEnded }: Props) {
       {connecting && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-base-100/80 text-sm text-base-content/60">
           <span className="loading loading-spinner loading-md" />
-          <span>Connecting to {target}…</span>
+          <span>
+            {mode === "session"
+              ? `Connecting to ${target}…`
+              : `Starting the sign-in command…`}
+          </span>
         </div>
       )}
     </div>
