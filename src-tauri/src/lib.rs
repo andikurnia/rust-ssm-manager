@@ -22,16 +22,16 @@ fn check_profile(name: String) -> Result<ProfileCheck, String> {
 /// Region precedence lives in Rust so the UI and the API calls cannot disagree.
 #[tauri::command]
 fn effective_region(profile: Option<String>, selected: Option<String>) -> String {
-    let profile_region = profile
-        .as_deref()
-        .and_then(aws::profiles::region_of)
-        .or_else(|| aws::profiles::region_of("default"));
+    let profile_region = profile.as_deref().and_then(aws::profiles::region_of);
 
     aws::client::region_for(selected.as_deref(), profile_region.as_deref())
 }
 
 #[tauri::command]
-async fn list_instances(profile: String, region: Option<String>) -> Result<Vec<SsmInstance>, String> {
+async fn list_instances(
+    profile: String,
+    region: Option<String>,
+) -> Result<Vec<SsmInstance>, String> {
     let profile_region = aws::profiles::region_of(&profile);
     let region = aws::client::region_for(region.as_deref(), profile_region.as_deref());
 

@@ -62,7 +62,9 @@ fn from_sdk(info: &aws_sdk_ssm::types::InstanceInformation) -> SsmInstance {
         platform_name: opt_str(info.platform_name()),
         platform_version: opt_str(info.platform_version()),
         ping_status: opt_str(info.ping_status().map(|value| value.as_str())),
-        last_ping: info.last_ping_date_time().map(|when| iso_from_epoch(when.secs())),
+        last_ping: info
+            .last_ping_date_time()
+            .map(|when| iso_from_epoch(when.secs())),
         agent_version: opt_str(info.agent_version()),
         iam_role: opt_str(info.iam_role()),
         resource_type: opt_str(info.resource_type().map(|value| value.as_str())),

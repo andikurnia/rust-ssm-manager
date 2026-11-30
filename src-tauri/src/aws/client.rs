@@ -159,10 +159,7 @@ mod tests {
     #[test]
     fn region_ignores_blank_values() {
         assert_eq!(resolve_region(Some("  "), Some(""), None), FALLBACK_REGION);
-        assert_eq!(
-            resolve_region(Some(" us-east-2 "), None, None),
-            "us-east-2"
-        );
+        assert_eq!(resolve_region(Some(" us-east-2 "), None, None), "us-east-2");
     }
 
     #[derive(Debug)]

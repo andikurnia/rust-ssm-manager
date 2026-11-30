@@ -40,6 +40,8 @@ pub struct Profile {
     pub sso_session: Option<String>,
     pub sso_account_id: Option<String>,
     pub sso_role_name: Option<String>,
+    /// Account this profile targets, when derivable from configuration.
+    pub account_id: Option<String>,
     pub login_session: Option<String>,
     pub role_arn: Option<String>,
     pub source_profile: Option<String>,
@@ -60,6 +62,7 @@ impl Profile {
             sso_session: None,
             sso_account_id: None,
             sso_role_name: None,
+            account_id: None,
             login_session: None,
             role_arn: None,
             source_profile: None,
@@ -243,17 +246,18 @@ fn build_profiles(files: &ConfigFiles) -> Vec<Profile> {
     for profile in profiles.values_mut() {
         // Fill in the start URL/region from the referenced SSO session so the
         // UI never has to resolve `sso_session` itself.
-        if let Some(session_name) = profile.sso_session.as_deref() {
-            if let Some(session) = sessions.get(session_name) {
-                if profile.sso_start_url.is_none() {
-                    profile.sso_start_url = session.get("sso_start_url").cloned();
-                }
-                if profile.sso_region.is_none() {
-                    profile.sso_region = session.get("sso_region").cloned();
-                }
+        if let Some(session_name) = profile.sso_session.as_deref()
+            && let Some(session) = sessions.get(session_name)
+        {
+            if profile.sso_start_url.is_none() {
+                profile.sso_start_url = session.get("sso_start_url").cloned();
+            }
+            if profile.sso_region.is_none() {
+                profile.sso_region = session.get("sso_region").cloned();
             }
         }
         profile.kind = classify(profile);
+        profile.account_id = derive_account_id(profile);
     }
 
     let mut out: Vec<Profile> = profiles.into_values().collect();
@@ -266,15 +270,33 @@ fn apply_values(profile: &mut Profile, values: &Section) {
     let get = |key: &str| values.get(key).cloned().filter(|v| !v.is_empty());
 
     profile.region = profile.region.take().or_else(|| get("region"));
-    profile.sso_start_url = profile.sso_start_url.take().or_else(|| get("sso_start_url"));
+    profile.sso_start_url = profile
+        .sso_start_url
+        .take()
+        .or_else(|| get("sso_start_url"));
     profile.sso_region = profile.sso_region.take().or_else(|| get("sso_region"));
     profile.sso_session = profile.sso_session.take().or_else(|| get("sso_session"));
-    profile.sso_account_id = profile.sso_account_id.take().or_else(|| get("sso_account_id"));
-    profile.sso_role_name = profile.sso_role_name.take().or_else(|| get("sso_role_name"));
-    profile.login_session = profile.login_session.take().or_else(|| get("login_session"));
+    profile.sso_account_id = profile
+        .sso_account_id
+        .take()
+        .or_else(|| get("sso_account_id"));
+    profile.sso_role_name = profile
+        .sso_role_name
+        .take()
+        .or_else(|| get("sso_role_name"));
+    profile.login_session = profile
+        .login_session
+        .take()
+        .or_else(|| get("login_session"));
     profile.role_arn = profile.role_arn.take().or_else(|| get("role_arn"));
-    profile.source_profile = profile.source_profile.take().or_else(|| get("source_profile"));
-    profile.credential_source = profile.credential_source.take().or_else(|| get("credential_source"));
+    profile.source_profile = profile
+        .source_profile
+        .take()
+        .or_else(|| get("source_profile"));
+    profile.credential_source = profile
+        .credential_source
+        .take()
+        .or_else(|| get("credential_source"));
 
     let has_key = values.contains_key("aws_access_key_id");
     let has_secret = values.contains_key("aws_secret_access_key");
@@ -295,6 +317,34 @@ fn classify(profile: &Profile) -> ProfileKind {
     } else {
         ProfileKind::Incomplete
     }
+}
+
+/// SSO profiles carry the account outright; role and login profiles carry an
+/// ARN with the account in its fifth colon-separated field.
+fn derive_account_id(profile: &Profile) -> Option<String> {
+    profile
+        .sso_account_id
+        .clone()
+        .or_else(|| {
+            profile
+                .role_arn
+                .as_deref()
+                .and_then(arn_account)
+                .map(str::to_string)
+        })
+        .or_else(|| {
+            profile
+                .login_session
+                .as_deref()
+                .and_then(arn_account)
+                .map(str::to_string)
+        })
+}
+
+/// `arn:<partition>:<service>:<region>:<account>:<rest>` -> account.
+fn arn_account(arn: &str) -> Option<&str> {
+    let account = arn.split(':').nth(4)?;
+    (!account.is_empty()).then_some(account)
 }
 
 pub fn list() -> Result<Vec<Profile>, String> {
@@ -358,13 +408,17 @@ pub fn check(name: &str) -> Result<ProfileCheck, String> {
             },
             None => {
                 headline = "`login_session` is empty".to_string();
-                notes.push("Remove the `login_session` line or set it to a valid session ARN.".into());
+                notes.push(
+                    "Remove the `login_session` line or set it to a valid session ARN.".into(),
+                );
             }
         },
         ProfileKind::Static => {
             ready = true;
             headline = "Static access keys found".to_string();
-            notes.push("Credentials are stored in plain text in the shared credentials file.".into());
+            notes.push(
+                "Credentials are stored in plain text in the shared credentials file.".into(),
+            );
         }
         ProfileKind::Sso | ProfileKind::SsoSession => {
             match profile.sso_start_url.as_deref() {
@@ -663,15 +717,59 @@ sso_region = eu-west-1
     }
 
     #[test]
+    fn arn_account_takes_the_fifth_field() {
+        assert_eq!(
+            arn_account("arn:aws:iam::123456789012:user/me"),
+            Some("123456789012")
+        );
+        assert_eq!(
+            arn_account("arn:aws:sts::123456789012:assumed-role/x/y"),
+            Some("123456789012")
+        );
+        assert_eq!(arn_account("not-an-arn"), None);
+        assert_eq!(arn_account("arn:aws:iam:::user/me"), None);
+    }
+
+    #[test]
+    fn derives_account_id_from_sso_or_arn() {
+        let files = ConfigFiles {
+            config: parse_ini(
+                "[default]\nlogin_session = arn:aws:iam::555555555555:user/me\n\
+                 [profile sso]\nsso_session = corp\nsso_account_id = 123456789012\n\
+                 [sso-session corp]\nsso_start_url = https://x/start\n\
+                 [profile role]\nrole_arn = arn:aws:iam::999999999999:role/Admin\nsource_profile = default\n",
+            ),
+            credentials: Sections::new(),
+        };
+        let profiles = build_profiles(&files);
+        let account = |name: &str| {
+            profiles
+                .iter()
+                .find(|profile| profile.name == name)
+                .unwrap()
+                .account_id
+                .clone()
+        };
+
+        assert_eq!(account("default").as_deref(), Some("555555555555"));
+        assert_eq!(account("sso").as_deref(), Some("123456789012"));
+        assert_eq!(account("role").as_deref(), Some("999999999999"));
+    }
+
+    #[test]
     fn decodes_jwt_payload() {
         // {"session_arn":"arn:aws:iam::1:user/me","exp":1795571553}
-        let token = "header.eyJzZXNzaW9uX2FybiI6ImFybjphd3M6aWFtOjoxOnVzZXIvbWUiLCJleHAiOjE3OTU1NzE1NTN9";
+        let token =
+            "header.eyJzZXNzaW9uX2FybiI6ImFybjphd3M6aWFtOjoxOnVzZXIvbWUiLCJleHAiOjE3OTU1NzE1NTN9";
         let claims = jwt_claims(token).expect("claims");
         assert_eq!(
             claims.get("session_arn").and_then(Value::as_str),
             Some("arn:aws:iam::1:user/me")
         );
-        assert_eq!(claims.get("exp").and_then(Value::as_i64), Some(1_795_571_553));
+        assert_eq!(
+            claims.get("exp").and_then(Value::as_i64),
+            Some(1_795_571_553)
+        );
         assert_eq!(jwt_claims("not-a-jwt"), None);
     }
 

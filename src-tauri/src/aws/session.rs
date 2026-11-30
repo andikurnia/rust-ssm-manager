@@ -18,9 +18,7 @@ const PLUGIN_EXE_WINDOWS: &str = "session-manager-plugin.exe";
 /// Where the plugin is installed when the user did not put it on `PATH`.
 fn fixed_install_locations(is_windows: bool) -> &'static [&'static str] {
     if is_windows {
-        &[
-            r"C:\Program Files\Amazon\SessionManagerPlugin\bin\session-manager-plugin.exe",
-        ]
+        &[r"C:\Program Files\Amazon\SessionManagerPlugin\bin\session-manager-plugin.exe"]
     } else {
         &["/usr/local/sessionmanagerplugin/bin/session-manager-plugin"]
     }
@@ -200,7 +198,10 @@ mod tests {
     #[test]
     fn request_json_always_carries_the_target() {
         // The plugin panics on a missing Target, so never build this inline.
-        assert_eq!(request_json("i-02573cafcfEXAMPLE"), r#"{"Target":"i-02573cafcfEXAMPLE"}"#);
+        assert_eq!(
+            request_json("i-02573cafcfEXAMPLE"),
+            r#"{"Target":"i-02573cafcfEXAMPLE"}"#
+        );
     }
 
     #[test]
@@ -255,9 +256,11 @@ mod tests {
             candidates[0],
             PathBuf::from("C:/tools/session-manager-plugin.exe")
         );
-        assert!(fixed_install_locations(true)
-            .iter()
-            .all(|path| path.ends_with("session-manager-plugin.exe")));
+        assert!(
+            fixed_install_locations(true)
+                .iter()
+                .all(|path| path.ends_with("session-manager-plugin.exe"))
+        );
     }
 
     #[test]

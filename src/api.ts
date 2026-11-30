@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 
 export type ProfileKind =
   | "login"
@@ -17,6 +17,7 @@ export type Profile = {
   sso_session: string | null;
   sso_account_id: string | null;
   sso_role_name: string | null;
+  account_id: string | null;
   login_session: string | null;
   role_arn: string | null;
   source_profile: string | null;
@@ -42,6 +43,20 @@ export type ProfileCheck = {
   token_expires_at: string | null;
 };
 
+export type SsmInstance = {
+  instance_id: string;
+  computer_name: string | null;
+  ip_address: string | null;
+  platform_type: string | null;
+  platform_name: string | null;
+  platform_version: string | null;
+  ping_status: string | null;
+  last_ping: string | null;
+  agent_version: string | null;
+  iam_role: string | null;
+  resource_type: string | null;
+};
+
 export const kindLabel: Record<ProfileKind, string> = {
   login: "aws login",
   static: "access keys",
@@ -57,3 +72,28 @@ export const listProfiles = () => invoke<Profile[]>("list_profiles");
 
 export const checkProfile = (name: string) =>
   invoke<ProfileCheck>("check_profile", { name });
+
+/** Resolved in Rust so the UI and the API calls cannot disagree on region. */
+export const effectiveRegion = (profile: string | null, selected: string | null) =>
+  invoke<string>("effective_region", { profile, selected });
+
+export const listInstances = (profile: string, region: string | null) =>
+  invoke<SsmInstance[]>("list_instances", { profile, region });
+
+/** Resolves to the session id once the plugin is running. */
+export const startSession = (
+  profile: string,
+  region: string,
+  target: string,
+  onOutput: Channel<ArrayBuffer>,
+) =>
+  invoke<string>("start_session", { profile, region, target, onOutput });
+
+export const ptyWrite = (sessionId: string, data: string) =>
+  invoke<void>("pty_write", { sessionId, data });
+
+export const ptyResize = (sessionId: string, cols: number, rows: number) =>
+  invoke<void>("pty_resize", { sessionId, cols, rows });
+
+export const ptyKill = (sessionId: string) =>
+  invoke<void>("pty_kill", { sessionId });
