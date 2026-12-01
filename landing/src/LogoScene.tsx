@@ -63,24 +63,30 @@ export default function LogoScene({ paused }: { paused: boolean }) {
     shape.lineTo(-s, -s + r);
     shape.quadraticCurveTo(-s, -s, -s + r, -s);
 
+    // Screen-context palette resolved once from the shared tokens.
+    const css = getComputedStyle(document.documentElement);
+    const screenAmber =
+      css.getPropertyValue("--screen-amber").trim() || "#eba440";
+    const screenInk = css.getPropertyValue("--screen-ink").trim() || "#160e04";
+
     const tileGeo = new THREE.ExtrudeGeometry(shape, {
       depth: 0.34,
       bevelEnabled: true,
-      bevelThickness: 0.05,
-      bevelSize: 0.05,
+      bevelThickness: 0.035,
+      bevelSize: 0.035,
       bevelSegments: 3,
       curveSegments: 16,
     });
     tileGeo.center();
     const tileMat = new THREE.MeshStandardMaterial({
-      color: 0xeba440,
+      color: screenAmber,
       roughness: 0.42,
       metalness: 0.06,
     });
     const tile = new THREE.Mesh(tileGeo, tileMat);
 
-    const ink = new THREE.MeshBasicMaterial({ color: 0x160e04 });
-    const zFace = 0.34 / 2 + 0.05 + 0.045;
+    const ink = new THREE.MeshBasicMaterial({ color: screenInk });
+    const zFace = 0.34 / 2 + 0.035 + 0.045;
     const glyph = new THREE.Group();
     const seg = (w: number, h: number, x: number, y: number, rot: number) => {
       const bar = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.05), ink);
@@ -97,11 +103,11 @@ export default function LogoScene({ paused }: { paused: boolean }) {
     mark.add(glyph);
     scene.add(mark);
 
-    scene.add(new THREE.AmbientLight(0xffffff, 0.85));
+    scene.add(new THREE.AmbientLight(0xffffff, 0.95));
     const key = new THREE.DirectionalLight(0xfff1dd, 1.15);
     key.position.set(3, 4, 6);
     scene.add(key);
-    const fill = new THREE.DirectionalLight(0x9fb4ff, 0.35);
+    const fill = new THREE.DirectionalLight(0x9fb4ff, 0.45);
     fill.position.set(-4, -2, 2);
     scene.add(fill);
 

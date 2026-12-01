@@ -6,6 +6,15 @@
   --amber: #eba440;
   --amber-ink: #160e04;
   --success: #65c281;
+  /* Screen context: the demo reel and the 3D mark render the app's own dark
+     instrument surface in both page themes, so they own these constants.
+     Hex values so the WebGL materials can resolve them directly. */
+  --screen-bg: #110f0c;
+  --screen-panel: #1b1813;
+  --screen-line: #2d2924;
+  --screen-text: #ebe7e1;
+  --screen-amber: #eba440;
+  --screen-ink: #160e04;
   --radius: 6px;
   --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
     "Helvetica Neue", "Noto Sans", Arial, sans-serif;
@@ -327,6 +336,18 @@ header {
   border-radius: var(--radius);
   overflow: hidden;
   background: var(--bg);
+}
+
+/* Named loading state for the lazy reel chunk */
+.reel-fallback {
+  display: grid;
+  place-items: center;
+  min-height: min(70vh, 620px);
+  background: var(--screen-bg);
+  color: color-mix(in srgb, var(--screen-text) 65%, var(--screen-bg));
+  font-family: var(--mono);
+  font-size: 12px;
+  letter-spacing: 0.04em;
 }
 
 .reel-controls {

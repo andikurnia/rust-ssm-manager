@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from "react";
-import { Player, type PlayerRef } from "@remotion/player";
+import { useEffect, useState, lazy, Suspense } from "react";
 
-import LogoScene from "./LogoScene";
-import Showcase from "./Showcase";
 import FeatureExplorer from "./FeatureExplorer";
 import { GitHubIcon } from "./icons";
+
+// Both heavy sections (the player and the WebGL mark) ship as separate
+// chunks; the shell paints with a static mark and a named loading state.
+const Reel = lazy(() => import("./Reel"));
+const LogoScene = lazy(() => import("./LogoScene"));
 
 type LandingTheme = "dark" | "light";
 
@@ -61,7 +63,6 @@ const WORKFLOW = [
 ] as const;
 
 export default function App() {
-  const playerRef = useRef<PlayerRef>(null);
   const [paused, setPaused] = useState(() =>
     window.matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
@@ -88,14 +89,6 @@ export default function App() {
       /* session keeps the choice */
     }
   }, [theme]);
-
-  // One toggle drives both moving parts: the reel and the 3D mark.
-  useEffect(() => {
-    const player = playerRef.current;
-    if (!player) return;
-    if (paused) player.pause();
-    else player.play();
-  }, [paused]);
 
   // Sparse, section-level reveals: each block enters when it reaches the
   // viewport, never a per-element cascade.
@@ -150,7 +143,7 @@ export default function App() {
     <>
       <header>
         <div className="wrap bar">
-          <img src="./logo.svg" alt="SSM Manager logo" width="28" height="28" />
+          <img src="./logo.svg" alt="" width="28" height="28" />
           <strong>SSM Manager</strong>
           <nav aria-label="Sections">
             <a href="#workflow">Workflow</a>
@@ -226,7 +219,15 @@ export default function App() {
             </div>
           </div>
           <div className="stage-wrap rise" style={{ animationDelay: "120ms" }}>
-            <LogoScene paused={paused} />
+            <Suspense
+              fallback={
+                <div className="stage">
+                  <img src="./logo.svg" alt="" style={{ width: "100%", height: "100%" }} />
+                </div>
+              }
+            >
+              <LogoScene paused={paused} />
+            </Suspense>
           </div>
         </section>
 
@@ -259,34 +260,9 @@ export default function App() {
               Status, search, and setup, in that order.
             </p>
           </div>
-          <div className="showcase-frame">
-            <Player
-              ref={playerRef}
-              component={Showcase}
-              durationInFrames={330}
-              fps={30}
-              compositionWidth={1600}
-              compositionHeight={900}
-              autoPlay={!paused}
-              loop
-              muted
-              controls={false}
-              style={{ width: "100%", aspectRatio: "16 / 9" }}
-            />
-          </div>
-          <div className="reel-controls">
-            <button
-              type="button"
-              className="btn small"
-              aria-pressed={paused}
-              onClick={() => setPaused((value) => !value)}
-            >
-              {paused ? "Play animation" : "Pause animation"}
-            </button>
-            <span className="muted note">
-              Sample data: documentation addresses and placeholder accounts.
-            </span>
-          </div>
+          <Suspense fallback={<div className="showcase-frame reel-fallback">Loading the demo…</div>}>
+            <Reel paused={paused} onToggle={() => setPaused((value) => !value)} />
+          </Suspense>
         </section>
 
         <section className="section reveal" id="features">

@@ -78,7 +78,7 @@ export default function Showcase() {
   const outro = interpolate(frame, [312, 330], [1, 0], clamp);
 
   return (
-    <AbsoluteFill style={{ backgroundColor: "#110f0c" }}>
+    <AbsoluteFill style={{ backgroundColor: "var(--screen-bg)" }}>
       <AbsoluteFill style={{ opacity: intro * outro }}>
         <Img
           src="./assets/app-main.png"
@@ -130,12 +130,12 @@ export default function Showcase() {
                 top: callout.top,
                 opacity: shown,
                 transform: `translateX(${lift}px)`,
-                background: "#1b1813",
-                border: "1px solid #2d2924",
-                borderLeft: "3px solid #eba440",
+                background: "var(--screen-panel)",
+                border: "1px solid var(--screen-line)",
+                borderLeft: "3px solid var(--screen-amber)",
                 borderRadius: 4,
                 padding: "7px 12px",
-                color: "#ebe7e1",
+                color: "var(--screen-text)",
                 fontSize: 14,
                 fontWeight: 550,
                 letterSpacing: "-0.005em",
