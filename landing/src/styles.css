@@ -41,11 +41,6 @@ a:hover {
   text-decoration: underline;
 }
 
-code {
-  font-family: var(--mono);
-  font-size: 0.92em;
-}
-
 .wrap {
   max-width: 1120px;
   margin: 0 auto;
@@ -64,8 +59,8 @@ header {
 .bar {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 14px 0;
+  gap: 12px;
+  padding: 16px 0;
 }
 
 .bar img {
@@ -76,6 +71,27 @@ header {
 .bar strong {
   font-size: 15px;
   font-weight: 600;
+}
+
+.bar nav {
+  display: flex;
+  gap: 16px;
+  margin-left: 20px;
+}
+
+.bar nav a {
+  font-size: 13.5px;
+  color: color-mix(in oklab, var(--text) 65%, transparent);
+}
+
+.bar nav a:hover {
+  color: var(--amber);
+  text-decoration: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 2px;
 }
 
 .spacer {
@@ -197,6 +213,7 @@ header {
 .section {
   padding: 40px 0;
   border-top: 1px solid var(--line);
+  scroll-margin-top: 24px;
 }
 
 .section h2 {
@@ -221,8 +238,8 @@ header {
 .reel-controls {
   display: flex;
   align-items: center;
-  gap: 14px;
-  margin-top: 14px;
+  gap: 16px;
+  margin-top: 16px;
   flex-wrap: wrap;
 }
 
@@ -230,42 +247,170 @@ header {
   font-size: 12.5px;
 }
 
-/* spec rows, not feature tiles */
-.spec {
+/* workflow: the session loop as four ruled moves */
+.workflow {
+  list-style: none;
+  margin: 0;
+  padding: 0;
   display: grid;
-  grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
-  gap: 0;
-}
-
-.spec > div {
-  padding: 16px 0;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   border-top: 1px solid var(--line);
 }
 
-.spec > div:nth-child(-n + 2) {
-  border-top: 0;
+.workflow li {
+  display: flex;
+  gap: 12px;
+  padding: 20px;
+  padding-left: 20px;
+  border-left: 1px solid var(--line);
+}
+
+.workflow li:first-child {
+  border-left: 0;
+  padding-left: 0;
+}
+
+.workflow .step-num {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  color: var(--amber);
   padding-top: 4px;
 }
 
-.spec dt {
+.workflow h3 {
+  font-size: 15px;
   font-weight: 600;
-  font-size: 14.5px;
-  padding-right: 24px;
+  margin: 0 0 4px;
 }
 
-.spec dd {
+.workflow p {
   margin: 0;
-  color: color-mix(in oklab, var(--text) 78%, transparent);
+  font-size: 13.5px;
+  line-height: 1.55;
 }
 
-.spec dt .lamp {
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  border-radius: 2px;
-  background: var(--amber);
-  margin-right: 8px;
-  vertical-align: 1px;
+/* feature explorer: pick a feature, see where it lives */
+.explorer {
+  display: grid;
+  grid-template-columns: minmax(0, 300px) minmax(0, 1fr);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.explorer-list {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--panel);
+  border-right: 1px solid var(--line);
+}
+
+.explorer-item {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  text-align: left;
+  padding: 12px 16px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-left: 3px solid transparent;
+  background: transparent;
+  color: color-mix(in oklab, var(--text) 78%, transparent);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.explorer-item:last-child {
+  border-bottom: 0;
+}
+
+.explorer-item:hover {
+  background: color-mix(in oklab, var(--amber) 8%, var(--panel));
+  color: var(--text);
+}
+
+.explorer-item.on {
+  background: color-mix(in oklab, var(--amber) 10%, var(--panel));
+  border-left-color: var(--amber);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.explorer-num {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--amber);
+}
+
+.explorer-detail {
+  padding: 24px 28px;
+  min-width: 0;
+}
+
+.explorer-detail h3 {
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  margin: 0 0 8px;
+}
+
+.explorer-detail .detail-body {
+  margin: 0 0 16px;
+  max-width: 66ch;
+  color: color-mix(in oklab, var(--text) 82%, transparent);
+}
+
+.detail-shot {
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.shot-window {
+  position: relative;
+  width: 100%;
+}
+
+.shot-window img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* The frame marking the feature's home in the app. Geometry snaps to the
+   feature (no layout animation); only its arrival animates. */
+.spot {
+  position: absolute;
+  border: 2px solid var(--amber);
+  background: color-mix(in oklab, var(--amber) 12%, transparent);
+  border-radius: 4px;
+  animation: spot-in 0.35s cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+@keyframes spot-in {
+  from {
+    opacity: 0;
+    transform: scale(1.03);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.explorer-detail .note {
+  font-size: 12.5px;
+  margin: 12px 0 0;
 }
 
 /* install */
@@ -276,7 +421,7 @@ header {
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  padding: 14px 16px;
+  padding: 16px;
   max-width: 640px;
 }
 
@@ -345,8 +490,8 @@ footer {
 .foot {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 22px 0;
+  gap: 12px;
+  padding: 24px 0;
   font-size: 13px;
   color: color-mix(in oklab, var(--text) 60%, transparent);
   flex-wrap: wrap;
@@ -360,6 +505,10 @@ footer {
 /* reveals and the hero entrance exist only when motion is welcome; the
    static version is the default for reduced-motion visitors. */
 @media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+
   .reveal {
     opacity: 0;
     transform: translateY(16px);
@@ -396,21 +545,62 @@ footer {
     padding: 48px 0 40px;
   }
 
-  .spec {
+  .workflow {
     grid-template-columns: 1fr;
   }
 
-  .spec > div:nth-child(2) {
+  .workflow li {
+    border-left: 0;
     border-top: 1px solid var(--line);
-    padding-top: 16px;
+    padding: 16px 0;
   }
 
-  .spec dt {
-    padding-right: 0;
+  .workflow li:first-child {
+    border-top: 0;
+  }
+}
+
+@media (max-width: 760px) {
+  .explorer {
+    grid-template-columns: 1fr;
+  }
+
+  .explorer-list {
+    flex-direction: row;
+    overflow-x: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .explorer-item {
+    flex: 0 0 auto;
+    min-width: 205px;
+    border-bottom: 0;
+    border-right: 1px solid var(--line);
+    white-space: nowrap;
+  }
+
+  .explorer-item:last-child {
+    border-right: 0;
+  }
+
+  .explorer-detail {
+    padding: 20px 16px;
   }
 }
 
 @media (max-width: 640px) {
+  .bar {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+
+  .bar nav {
+    order: 9;
+    width: 100%;
+    margin-left: 0;
+  }
+
   .actions .btn {
     width: 100%;
     justify-content: center;

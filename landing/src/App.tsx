@@ -3,6 +3,7 @@ import { Player, type PlayerRef } from "@remotion/player";
 
 import LogoScene from "./LogoScene";
 import Showcase from "./Showcase";
+import FeatureExplorer from "./FeatureExplorer";
 
 const COMMAND = [
   "git clone https://github.com/andikurnia/rust-ssm-manager.git",
@@ -10,6 +11,26 @@ const COMMAND = [
   "pnpm install",
   "pnpm tauri dev",
 ].join("\n");
+
+/** The session loop, in order. */
+const WORKFLOW = [
+  {
+    title: "Select a profile",
+    line: "Readiness and token expiry are read from your AWS CLI cache.",
+  },
+  {
+    title: "Sign in if needed",
+    line: "The command runs in an in-app terminal; the list reloads when it exits.",
+  },
+  {
+    title: "Find the instance",
+    line: "Search by id, hostname, or IP, then narrow by tag.",
+  },
+  {
+    title: "Open the session",
+    line: "Connect here, or hand the session to your terminal.",
+  },
+] as const;
 
 export default function App() {
   const playerRef = useRef<PlayerRef>(null);
@@ -81,6 +102,11 @@ export default function App() {
         <div className="wrap bar">
           <img src="./logo.svg" alt="SSM Manager logo" width="28" height="28" />
           <strong>SSM Manager</strong>
+          <nav aria-label="Sections">
+            <a href="#workflow">Workflow</a>
+            <a href="#features">Features</a>
+            <a href="#run">Run it</a>
+          </nav>
           <span className="spacer" />
           <a
             className="ghost"
@@ -140,6 +166,28 @@ export default function App() {
           </div>
         </section>
 
+        <section className="section reveal" id="workflow">
+          <div className="section-head">
+            <h2>One session, four moves</h2>
+            <p className="intro muted">
+              From profile to shell without opening a terminal to get there.
+            </p>
+          </div>
+          <ol className="workflow">
+            {WORKFLOW.map((step, index) => (
+              <li key={step.title}>
+                <span className="step-num">
+                  {String(index + 1).padStart(2, "0")}
+                </span>
+                <div>
+                  <h3>{step.title}</h3>
+                  <p className="muted">{step.line}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </section>
+
         <section className="section reveal">
           <div className="section-head">
             <h2>Inside the window</h2>
@@ -177,59 +225,18 @@ export default function App() {
           </div>
         </section>
 
-        <section className="section reveal">
+        <section className="section reveal" id="features">
           <div className="section-head">
-            <h2>What it does</h2>
-            <p className="intro muted">Every part of the session loop, in one place.</p>
+            <h2>Every feature, where it lives</h2>
+            <p className="intro muted">
+              Pick a feature: the window on the right frames exactly where it
+              appears in the app.
+            </p>
           </div>
-          <dl className="spec">
-            <div>
-              <dt>
-                <span className="lamp" />
-                Profile readiness
-              </dt>
-              <dd>
-                Knows whether an SSO or <code>aws login</code> token is cached,
-                expired, or still refreshable, and redirects you to sign-in the
-                moment credentials stop working.
-              </dd>
-            </div>
-            <div>
-              <dt>Embedded terminals</dt>
-              <dd>
-                Sign-in commands and sessions run inside the window, so the
-                output stays visible instead of guessed at. Prefer your own
-                terminal? Connect hands the session out with the exact command
-                shown first.
-              </dd>
-            </div>
-            <div>
-              <dt>Fleet search</dt>
-              <dd>
-                Search every SSM-managed instance by id, hostname, or IP;
-                filter by clicking tags; see status, platform version, and last
-                ping in one row.
-              </dd>
-            </div>
-            <div>
-              <dt>Distro-aware setup</dt>
-              <dd>
-                The login view reads your distribution and shows which tools
-                are missing, offering the .deb or .rpm that actually fits your
-                Linux.
-              </dd>
-            </div>
-            <div>
-              <dt>Two skins</dt>
-              <dd>
-                A dark graphite console and a light counterpart, remembered
-                between launches.
-              </dd>
-            </div>
-          </dl>
+          <FeatureExplorer />
         </section>
 
-        <section className="section reveal">
+        <section className="section reveal" id="run">
           <div className="section-head">
             <h2>Run it</h2>
             <p className="intro muted">

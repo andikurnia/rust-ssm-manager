@@ -23,7 +23,26 @@ export default function LogoScene({ paused }: { paused: boolean }) {
     const camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 50);
     camera.position.set(0, 0, 7);
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    const renderer = (() => {
+      try {
+        return new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      } catch {
+        return null;
+      }
+    })();
+    if (!renderer) {
+      // No WebGL (locked-down webview, blocked context): the flat logo still
+      // carries the hero rather than leaving an empty stage.
+      const fallback = document.createElement("img");
+      fallback.src = "./logo.svg";
+      fallback.alt = "";
+      fallback.width = 440;
+      fallback.height = 440;
+      fallback.style.width = "100%";
+      fallback.style.height = "100%";
+      host.appendChild(fallback);
+      return () => fallback.remove();
+    }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(width, height, false);
     renderer.domElement.style.width = "100%";
