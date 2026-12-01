@@ -67,7 +67,8 @@ const writeJson = (path, value) =>
 {
   const path = join(root, "src-tauri/Cargo.lock");
   const text = readFileSync(path, "utf8");
-  const re = /(\[\[package\]\]\nname = "ssm-manager"\nversion = )"[^"]*"/;
+  const re =
+    /(\[\[package\]\]\r?\nname = "ssm-manager"\r?\nversion = )"[^"]*"/;
   if (!re.test(text)) {
     console.error('could not find the "ssm-manager" entry in Cargo.lock');
     process.exit(1);
