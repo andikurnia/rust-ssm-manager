@@ -41,16 +41,16 @@ export default function Reel({
           />
         </Suspense>
       </div>
-      <div className="reel-controls">
+      <div className="mt-4 flex flex-wrap items-center gap-4">
         <button
           type="button"
-          className="btn small"
+          className="btn btn-sm btn-outline"
           aria-pressed={paused}
           onClick={onToggle}
         >
           {paused ? "Play animation" : "Pause animation"}
         </button>
-        <span className="muted note">
+        <span className="text-[12.5px] text-base-content/70">
           Sample data: documentation addresses and placeholder accounts.
         </span>
       </div>

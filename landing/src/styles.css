@@ -1,283 +1,150 @@
+@import "tailwindcss";
+
+@plugin "daisyui" {
+  themes: false;
+}
+
+/* The landing wears the app's console skins: same tokens, same identity,
+   so the two surfaces are one system. Theme names match the data-theme
+   values the page writes: "dark" and "light". */
+@plugin "daisyui/theme" {
+  name: "dark";
+  default: true;
+  prefersdark: true;
+  color-scheme: dark;
+
+  --color-base-100: #110f0c;
+  --color-base-200: #1b1813;
+  --color-base-300: #2d2924;
+  --color-base-content: #ebe7e1;
+
+  --color-primary: #eba440;
+  --color-primary-content: #160e04;
+
+  --color-secondary: oklch(64% 0.045 240);
+  --color-secondary-content: oklch(97% 0.005 240);
+
+  --color-accent: oklch(80% 0.1 85);
+  --color-accent-content: oklch(18% 0.02 85);
+
+  --color-neutral: oklch(30% 0.012 78);
+  --color-neutral-content: oklch(93% 0.01 85);
+
+  --color-info: oklch(74% 0.09 230);
+  --color-info-content: oklch(16% 0.02 230);
+  --color-success: #65c281;
+  --color-success-content: oklch(16% 0.03 152);
+  --color-warning: oklch(82% 0.13 88);
+  --color-warning-content: oklch(20% 0.02 88);
+  --color-error: oklch(70% 0.16 25);
+  --color-error-content: oklch(97% 0.01 25);
+
+  --radius-selector: 4px;
+  --radius-field: 4px;
+  --radius-badge: 4px;
+  --radius-box: 6px;
+  --size-selector: 0.2em;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+
+@plugin "daisyui/theme" {
+  name: "light";
+  color-scheme: light;
+
+  --color-base-100: oklch(97% 0.008 85);
+  --color-base-200: oklch(93.5% 0.01 85);
+  --color-base-300: oklch(86.5% 0.012 85);
+  --color-base-content: oklch(22% 0.012 78);
+
+  --color-primary: oklch(50% 0.15 70);
+  --color-primary-content: oklch(97% 0.01 85);
+
+  --color-secondary: oklch(45% 0.06 240);
+  --color-secondary-content: oklch(97% 0.005 240);
+
+  --color-accent: oklch(55% 0.1 85);
+  --color-accent-content: oklch(97% 0.01 85);
+
+  --color-neutral: oklch(35% 0.012 78);
+  --color-neutral-content: oklch(97% 0.01 85);
+
+  --color-info: oklch(45% 0.1 230);
+  --color-info-content: oklch(97% 0.01 230);
+  --color-success: oklch(44% 0.13 152);
+  --color-success-content: oklch(97% 0.01 152);
+  --color-warning: oklch(47% 0.11 78);
+  --color-warning-content: oklch(97% 0.01 78);
+  --color-error: oklch(50% 0.17 25);
+  --color-error-content: oklch(97% 0.01 25);
+
+  --radius-selector: 4px;
+  --radius-field: 4px;
+  --radius-badge: 4px;
+  --radius-box: 6px;
+  --size-selector: 0.2em;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+
+@theme {
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+    "Helvetica Neue", "Noto Sans", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono",
+    monospace;
+}
+
+@layer base {
+  html {
+    background: var(--color-base-100);
+  }
+
+  body {
+    background: var(--color-base-100);
+    color: var(--color-base-content);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.6;
+    letter-spacing: -0.005em;
+  }
+
+  a {
+    color: var(--color-primary);
+    text-decoration: none;
+  }
+
+  a:hover {
+    text-decoration: underline;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+}
+
+/* Screen context: the demo reel and the 3D mark render the app's own dark
+   instrument surface in both page themes, so they own these constants.
+   Hex values so the WebGL materials can resolve them directly. */
 :root {
-  --bg: #110f0c;
-  --panel: #1b1813;
-  --line: #2d2924;
-  --text: #ebe7e1;
-  --amber: #eba440;
-  --amber-ink: #160e04;
-  --success: #65c281;
-  /* Screen context: the demo reel and the 3D mark render the app's own dark
-     instrument surface in both page themes, so they own these constants.
-     Hex values so the WebGL materials can resolve them directly. */
   --screen-bg: #110f0c;
   --screen-panel: #1b1813;
   --screen-line: #2d2924;
   --screen-text: #ebe7e1;
   --screen-amber: #eba440;
   --screen-ink: #160e04;
-  --radius: 6px;
-  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
-    "Helvetica Neue", "Noto Sans", Arial, sans-serif;
-  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono",
-    monospace;
 }
 
-* {
-  box-sizing: border-box;
-}
-
-/* Light skin: the app's console-light values, so both surfaces share one
-   identity. Applies via <html data-theme="light">. */
-[data-theme="light"] {
-  color-scheme: light;
-  --bg: oklch(97% 0.008 85);
-  --panel: oklch(93.5% 0.01 85);
-  --line: oklch(86.5% 0.012 85);
-  --text: oklch(22% 0.012 78);
-  --amber: oklch(50% 0.15 70);
-  --amber-ink: oklch(97% 0.01 85);
-  --success: oklch(44% 0.13 152);
-}
-
-html {
-  background: var(--bg);
-  color-scheme: dark;
-}
-
-body {
-  margin: 0;
-  background: var(--bg);
-  color: var(--text);
-  font-family: var(--font);
-  font-size: 15px;
-  line-height: 1.6;
-  letter-spacing: -0.005em;
-}
-
-a {
-  color: var(--amber);
-  text-decoration: none;
-}
-
-a:hover {
-  text-decoration: underline;
-}
-
-.wrap {
-  max-width: 1120px;
-  margin: 0 auto;
-  padding: 0 24px;
-}
-
-.muted {
-  color: color-mix(in oklab, var(--text) 70%, transparent);
-}
-
-/* header */
-header {
-  border-bottom: 1px solid var(--line);
-}
-
-.bar {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 16px 0;
-}
-
-.bar img {
-  width: 28px;
-  height: 28px;
-}
-
-.bar strong {
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.bar nav {
-  display: flex;
-  gap: 16px;
-  margin-left: 20px;
-}
-
-.bar nav a {
-  font-size: 13.5px;
-  color: color-mix(in oklab, var(--text) 65%, transparent);
-}
-
-.bar nav a:hover {
-  color: var(--amber);
-  text-decoration: none;
-}
-
-/* Dark | Light segment, the landing's mirror of the app's Display switcher. */
-.theme-switch {
-  display: inline-flex;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  overflow: hidden;
-}
-
-.theme-switch button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 32px;
-  border: 0;
-  background: transparent;
-  color: color-mix(in oklab, var(--text) 65%, transparent);
-  cursor: pointer;
-  transition:
-    background-color 0.15s ease,
-    color 0.15s ease,
-    box-shadow 0.15s ease;
-}
-
-.theme-switch button + button {
-  border-left: 1px solid var(--line);
-}
-
-.theme-switch button:hover {
-  color: var(--text);
-  background: color-mix(in oklab, var(--amber) 8%, transparent);
-}
-
-.theme-switch button.on {
-  background: color-mix(in oklab, var(--amber) 16%, transparent);
-  color: var(--amber);
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--amber) 45%, transparent);
-}
-
-.theme-switch svg {
-  width: 16px;
-  height: 16px;
-}
-
-:focus-visible {
-  outline: 2px solid var(--amber);
-  outline-offset: 2px;
-}
-
-.spacer {
-  flex: 1;
-}
-
-.bar a.ghost {
-  color: var(--text);
-  font-size: 13px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  padding: 6px 12px;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.bar a.ghost:hover {
-  border-color: var(--amber);
-  color: var(--amber);
-  text-decoration: none;
-}
-
-/* hero: copy left, the mark in 3D on the right */
-.hero {
-  display: grid;
-  grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
-  gap: 48px;
-  align-items: center;
-  padding: 64px 0 52px;
-}
-
-.hero h1 {
-  font-size: clamp(38px, 6vw, 58px);
-  line-height: 1.06;
-  letter-spacing: -0.025em;
-  font-weight: 680;
-  margin: 0 0 10px;
-  display: flex;
-  align-items: baseline;
-  gap: 0.28em;
-}
-
-/* The mark's gesture, set in the headline: the prompt reads before the name. */
-.hero h1 .prompt-caret {
-  font-family: var(--mono);
-  font-weight: 600;
-  color: var(--amber);
-  letter-spacing: 0;
-  font-size: 0.82em;
-}
-
-.hero .tagline {
-  font-size: 18px;
-  color: var(--amber);
-  margin: 0 0 14px;
-  font-weight: 550;
-}
-
-.hero .lead {
-  font-size: 15.5px;
-  max-width: 46ch;
-  margin: 0 0 26px;
-}
-
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  align-items: center;
-}
-
-.stage-wrap {
-  display: flex;
-  justify-content: center;
-}
-
-.stage {
-  width: min(440px, 100%);
-  aspect-ratio: 1;
-}
-
-.btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 40px;
-  padding: 0 18px;
-  border-radius: 4px;
-  font-size: 14.5px;
-  font-weight: 550;
-  font-family: var(--font);
-  border: 1px solid var(--line);
-  background: transparent;
-  color: var(--text);
-  cursor: pointer;
-  transition:
-    border-color 0.15s ease,
-    background-color 0.15s ease,
-    box-shadow 0.2s ease,
-    transform 0.15s ease;
-}
-
-.btn:hover {
-  transform: translateY(-1px);
-  border-color: color-mix(in oklab, var(--amber) 55%, var(--line));
-  background: color-mix(in oklab, var(--amber) 9%, transparent);
-  text-decoration: none;
-  box-shadow: 0 0 0 1px color-mix(in oklab, var(--amber) 28%, transparent);
-}
-
-.btn:active {
-  transform: translateY(0) scale(0.98);
-}
-
-/* The official GitHub mark, sized to sit beside button labels. */
-.gh {
-  width: 15px;
-  height: 15px;
-  flex: none;
+/* The theme segment: daisyUI join, wearing the app's Display-switcher tint
+   on the active side instead of the default base fill. */
+.theme-seg .join-item.btn-active {
+  background: color-mix(in oklab, var(--color-primary) 16%, transparent);
+  color: var(--color-primary);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-primary) 45%, transparent);
 }
 
 /* PayPal's standard Donate button, used at its native 147x47 so the
@@ -285,7 +152,7 @@ header {
 .paybtn {
   display: inline-flex;
   align-items: center;
-  border-radius: 4px;
+  border-radius: var(--radius-field);
   transition:
     transform 0.15s ease,
     opacity 0.15s ease;
@@ -307,89 +174,47 @@ header {
   transform: translateY(0) scale(0.98);
 }
 
-.btn.primary {
-  background: var(--amber);
-  border-color: transparent;
-  color: var(--amber-ink);
+/* The official GitHub mark, sized to sit beside button labels. */
+.gh {
+  width: 15px;
+  height: 15px;
+  flex: none;
 }
 
-.btn.primary:hover {
-  background: color-mix(in oklab, var(--amber) 90%, white);
-  box-shadow: 0 0 0 1px color-mix(in oklab, var(--amber-ink) 45%, transparent);
+/* hero: the mark's gesture, set in the headline */
+.prompt-caret {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  color: var(--color-primary);
+  letter-spacing: 0;
+  font-size: 0.82em;
 }
 
-.btn.small {
-  height: 34px;
-  padding: 0 14px;
-  font-size: 13.5px;
-}
-
-/* sections */
-.section {
-  padding: 40px 0;
-  border-top: 1px solid var(--line);
-  scroll-margin-top: 24px;
-}
-
-.section h2 {
-  font-size: 23px;
-  font-weight: 620;
-  letter-spacing: -0.01em;
-  margin: 0 0 6px;
-}
-
-.section .intro {
-  margin: 0 0 22px;
-  max-width: 62ch;
-}
-
-.showcase-frame {
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  overflow: hidden;
-  background: var(--bg);
-}
-
-/* Named loading state for the lazy reel chunk */
-.reel-fallback {
-  display: grid;
-  place-items: center;
-  min-height: min(70vh, 620px);
-  background: var(--screen-bg);
-  color: color-mix(in srgb, var(--screen-text) 65%, var(--screen-bg));
-  font-family: var(--mono);
-  font-size: 12px;
-  letter-spacing: 0.04em;
-}
-
-.reel-controls {
+.stage-wrap {
   display: flex;
-  align-items: center;
-  gap: 16px;
-  margin-top: 16px;
-  flex-wrap: wrap;
+  justify-content: center;
 }
 
-.reel-controls .note {
-  font-size: 12.5px;
+.stage {
+  width: min(440px, 100%);
+  aspect-ratio: 1;
 }
 
-/* workflow: the session loop as four ruled moves */
+/* the session loop as four ruled moves */
 .workflow {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--color-base-300);
 }
 
 .workflow li {
   display: flex;
   gap: 12px;
   padding: 20px;
-  padding-left: 20px;
-  border-left: 1px solid var(--line);
+  border-left: 1px solid var(--color-base-300);
 }
 
 .workflow li:first-child {
@@ -398,42 +223,24 @@ header {
 }
 
 .workflow .step-num {
-  font-family: var(--mono);
+  font-family: var(--font-mono);
   font-size: 14px;
   font-weight: 700;
   letter-spacing: 0.05em;
-  color: var(--amber);
+  color: var(--color-primary);
   padding-top: 4px;
 }
 
-.workflow h3 {
-  font-size: 15px;
-  font-weight: 600;
-  margin: 0 0 4px;
-}
-
-.workflow p {
-  margin: 0;
-  font-size: 13.5px;
-  line-height: 1.55;
-}
-
-/* feature explorer: pick a feature, see where it lives */
-.explorer {
-  display: grid;
-  grid-template-columns: minmax(0, 300px) minmax(0, 1fr);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  overflow: hidden;
-  background: var(--bg);
-}
-
+/* feature explorer: the console's own selection edge */
 .explorer-list {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  background: var(--panel);
-  border-right: 1px solid var(--line);
+  gap: 0;
+  border-radius: 0;
+  padding: 0;
+  background: var(--color-base-200);
+  border-right: 1px solid var(--color-base-300);
 }
 
 .explorer-item {
@@ -443,39 +250,41 @@ header {
   text-align: left;
   padding: 12px 16px;
   border: 0;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--color-base-300);
   border-left: 3px solid transparent;
   background: transparent;
-  color: color-mix(in oklab, var(--text) 78%, transparent);
+  color: color-mix(in oklab, var(--color-base-content) 78%, transparent);
   font: inherit;
   font-size: 14px;
   cursor: pointer;
+  border-radius: 0;
   transition:
     background-color 0.15s ease,
     border-color 0.15s ease,
     color 0.15s ease;
 }
 
-.explorer-item:last-child {
+.explorer-list > :last-child .explorer-item,
+.explorer-list .explorer-item:last-child {
   border-bottom: 0;
 }
 
 .explorer-item:hover {
-  background: color-mix(in oklab, var(--amber) 8%, var(--panel));
-  color: var(--text);
+  background: color-mix(in oklab, var(--color-primary) 8%, var(--color-base-200));
+  color: var(--color-base-content);
 }
 
 .explorer-item.on {
-  background: color-mix(in oklab, var(--amber) 10%, var(--panel));
-  border-left-color: var(--amber);
-  color: var(--text);
+  background: color-mix(in oklab, var(--color-primary) 10%, var(--color-base-200));
+  border-left-color: var(--color-primary);
+  color: var(--color-base-content);
   font-weight: 600;
 }
 
 .explorer-num {
-  font-family: var(--mono);
+  font-family: var(--font-mono);
   font-size: 11.5px;
-  color: var(--amber);
+  color: var(--color-primary);
 }
 
 .explorer-detail {
@@ -493,14 +302,7 @@ header {
 .explorer-detail .detail-body {
   margin: 0 0 16px;
   max-width: 66ch;
-  color: color-mix(in oklab, var(--text) 82%, transparent);
-}
-
-.detail-shot {
-  margin: 0;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  overflow: hidden;
+  color: color-mix(in oklab, var(--color-base-content) 82%, transparent);
 }
 
 /* Fixed viewport; the image inside pans and zooms under it, so the full
@@ -509,7 +311,7 @@ header {
   position: relative;
   width: 100%;
   aspect-ratio: 16 / 9;
-  background: var(--bg);
+  background: var(--color-base-100);
   overflow: hidden;
 }
 
@@ -548,9 +350,9 @@ header {
 .spot {
   position: absolute;
   border-style: solid;
-  border-color: var(--amber);
+  border-color: var(--color-primary);
   border-width: calc(2px / var(--z, 1));
-  background: color-mix(in oklab, var(--amber) 12%, transparent);
+  background: color-mix(in oklab, var(--color-primary) 12%, transparent);
   border-radius: calc(4px / var(--z, 1));
 }
 
@@ -565,108 +367,23 @@ header {
   }
 }
 
-.explorer-detail .note {
-  font-size: 12.5px;
-  margin: 12px 0 0;
+.showcase-frame {
+  border: 1px solid var(--color-base-300);
+  border-radius: var(--radius-box);
+  overflow: hidden;
+  background: var(--color-base-100);
 }
 
-/* install */
-.code {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  padding: 16px;
-  max-width: 640px;
-}
-
-.code pre {
-  margin: 0;
-  flex: 1;
-  min-width: 0;
-  font-family: var(--mono);
-  font-size: 13px;
-  line-height: 1.7;
-  white-space: pre-wrap;
-  word-break: break-all;
-}
-
-.code .prompt {
-  color: color-mix(in oklab, var(--text) 45%, transparent);
-  user-select: none;
-}
-
-.copy {
-  border: 1px solid var(--line);
-  background: transparent;
-  color: color-mix(in oklab, var(--text) 75%, transparent);
-  border-radius: 4px;
+/* Named loading state for the lazy reel chunk */
+.reel-fallback {
+  display: grid;
+  place-items: center;
+  min-height: min(70vh, 620px);
+  background: var(--screen-bg);
+  color: color-mix(in srgb, var(--screen-text) 65%, var(--screen-bg));
+  font-family: var(--font-mono);
   font-size: 12px;
-  padding: 4px 9px;
-  cursor: pointer;
-  font-family: var(--font);
-  transition:
-    border-color 0.15s ease,
-    color 0.15s ease;
-}
-
-.copy:hover {
-  border-color: var(--amber);
-  color: var(--amber);
-}
-
-.copy.copied {
-  color: var(--success);
-  border-color: color-mix(in oklab, var(--success) 50%, transparent);
-}
-
-/* support + footer */
-.support {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 18px;
-}
-
-.support p {
-  margin: 0;
-  max-width: 58ch;
-}
-
-.support .donate {
-  margin-left: auto;
-}
-
-footer {
-  border-top: 1px solid var(--line);
-  margin-top: 24px;
-}
-
-.foot {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 24px 0;
-  font-size: 13px;
-  color: color-mix(in oklab, var(--text) 60%, transparent);
-  flex-wrap: wrap;
-}
-
-.foot img {
-  width: 20px;
-  height: 20px;
-}
-
-.foot a {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.foot a:hover {
-  color: var(--amber);
+  letter-spacing: 0.04em;
 }
 
 /* reveals and the hero entrance exist only when motion is welcome; the
@@ -716,19 +433,13 @@ footer {
 }
 
 @media (max-width: 900px) {
-  .hero {
-    grid-template-columns: 1fr;
-    gap: 32px;
-    padding: 48px 0 40px;
-  }
-
   .workflow {
     grid-template-columns: 1fr;
   }
 
   .workflow li {
     border-left: 0;
-    border-top: 1px solid var(--line);
+    border-top: 1px solid var(--color-base-300);
     padding: 16px 0;
   }
 
@@ -738,22 +449,18 @@ footer {
 }
 
 @media (max-width: 760px) {
-  .explorer {
-    grid-template-columns: 1fr;
-  }
-
   .explorer-list {
     flex-direction: row;
     overflow-x: auto;
     border-right: 0;
-    border-bottom: 1px solid var(--line);
+    border-bottom: 1px solid var(--color-base-300);
   }
 
   .explorer-item {
     flex: 0 0 auto;
     min-width: 205px;
     border-bottom: 0;
-    border-right: 1px solid var(--line);
+    border-right: 1px solid var(--color-base-300);
     white-space: nowrap;
   }
 
@@ -763,38 +470,5 @@ footer {
 
   .explorer-detail {
     padding: 20px 16px;
-  }
-}
-
-@media (max-width: 640px) {
-  .bar {
-    flex-wrap: wrap;
-    row-gap: 8px;
-  }
-
-  .bar nav {
-    order: 9;
-    width: 100%;
-    margin-left: 0;
-  }
-
-  .theme-switch button {
-    width: 44px;
-    height: 44px;
-  }
-
-  .actions .btn {
-    width: 100%;
-    justify-content: center;
-  }
-
-  .bar a.ghost {
-    padding: 5px 10px;
-  }
-
-  .support .donate {
-    margin-left: 0;
-    width: 100%;
-    justify-content: center;
   }
 }

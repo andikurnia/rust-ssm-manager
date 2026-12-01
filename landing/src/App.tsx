@@ -141,76 +141,134 @@ export default function App() {
 
   return (
     <>
-      <header>
-        <div className="wrap bar">
-          <img src="./logo.svg" alt="" width="28" height="28" />
-          <strong>SSM Manager</strong>
-          <nav aria-label="Sections">
-            <a href="#workflow">Workflow</a>
-            <a href="#features">Features</a>
-            <a href="#run">Run it</a>
-          </nav>
-          <div className="theme-switch" role="group" aria-label="Color theme">
-            <button
-              type="button"
-              className={theme === "dark" ? "on" : undefined}
-              aria-pressed={theme === "dark"}
-              aria-label="Dark theme"
-              title="Dark theme"
-              onClick={() => setTheme("dark")}
-            >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z" />
-              </svg>
-            </button>
-            <button
-              type="button"
-              className={theme === "light" ? "on" : undefined}
-              aria-pressed={theme === "light"}
-              aria-label="Light theme"
-              title="Light theme"
-              onClick={() => setTheme("light")}
-            >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8" />
-                <path d="M12 2v2M12 20v2M4 12H2M22 12h-2M6.34 6.34l-1.41 1.41M17.66 17.66l1.41 1.41M6.34 17.66l-1.41-1.41M19.07 4.93l-1.41 1.41" />
-              </svg>
-            </button>
-          </div>
-          <span className="spacer" />
-          <a
-            className="ghost"
-            href="https://github.com/andikurnia/rust-ssm-manager"
-            target="_blank"
-            rel="noopener"
-          >
-            <GitHubIcon />
-            GitHub
+      <header className="border-b border-base-300">
+        <div className="mx-auto flex max-w-[1120px] flex-wrap items-center gap-x-4 gap-y-2 px-6 py-4">
+          <a className="flex items-center gap-3" href="#top">
+            <img src="./logo.svg" alt="" width="28" height="28" />
+            <strong className="text-[15px] font-semibold">SSM Manager</strong>
           </a>
+          <nav
+            aria-label="Sections"
+            className="flex gap-4 max-[640px]:order-last max-[640px]:basis-full"
+          >
+            <a
+              className="text-[13.5px] text-base-content/65 transition-colors hover:text-primary hover:no-underline"
+              href="#workflow"
+            >
+              Workflow
+            </a>
+            <a
+              className="text-[13.5px] text-base-content/65 transition-colors hover:text-primary hover:no-underline"
+              href="#features"
+            >
+              Features
+            </a>
+            <a
+              className="text-[13.5px] text-base-content/65 transition-colors hover:text-primary hover:no-underline"
+              href="#run"
+            >
+              Run it
+            </a>
+          </nav>
+          <div className="ml-auto flex items-center gap-2">
+            <div
+              className="join join-sm theme-seg"
+              role="group"
+              aria-label="Color theme"
+            >
+              <button
+                type="button"
+                className={`join-item btn btn-sm h-9 w-9 max-[640px]:h-11 max-[640px]:w-11${theme === "dark" ? " btn-active" : ""}`}
+                aria-pressed={theme === "dark"}
+                aria-label="Dark theme"
+                title="Dark theme"
+                onClick={() => setTheme("dark")}
+              >
+                <svg
+                  className="h-4 w-4"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                className={`join-item btn btn-sm h-9 w-9 max-[640px]:h-11 max-[640px]:w-11${theme === "light" ? " btn-active" : ""}`}
+                aria-pressed={theme === "light"}
+                aria-label="Light theme"
+                title="Light theme"
+                onClick={() => setTheme("light")}
+              >
+                <svg
+                  className="h-4 w-4"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8" />
+                  <path d="M12 2v2M12 20v2M4 12H2M22 12h-2M6.34 6.34l-1.41 1.41M17.66 17.66l1.41 1.41M6.34 17.66l-1.41-1.41M19.07 4.93l-1.41 1.41" />
+                </svg>
+              </button>
+            </div>
+            <a
+              className="btn btn-outline btn-sm gap-2 h-9 max-[640px]:h-11"
+              href="https://github.com/andikurnia/rust-ssm-manager"
+              target="_blank"
+              rel="noopener"
+            >
+              <GitHubIcon />
+              GitHub
+            </a>
+          </div>
         </div>
       </header>
 
-      <main className="wrap">
-        <section className="hero">
+      <main className="mx-auto max-w-[1120px] px-6">
+        <section
+          id="top"
+          className="grid grid-cols-[minmax(0,6fr)_minmax(0,5fr)] items-center gap-12 pt-16 pb-13 max-[900px]:grid-cols-1 max-[900px]:gap-8 max-[900px]:pt-12 max-[900px]:pb-10"
+        >
           <div>
-            <h1 className="rise" style={{ animationDelay: "0ms" }}>
+            <h1
+              className="rise mb-2.5 flex items-baseline gap-[0.28em] text-[clamp(38px,6vw,58px)] font-[680] leading-[1.06] tracking-[-0.025em]"
+              style={{ animationDelay: "0ms" }}
+            >
               <span className="prompt-caret" aria-hidden="true">
                 &gt;
               </span>
               SSM Manager
             </h1>
-            <p className="tagline rise" style={{ animationDelay: "70ms" }}>
+            <p
+              className="rise mb-3.5 text-lg font-[550] text-primary"
+              style={{ animationDelay: "70ms" }}
+            >
               AWS SSM sessions without the CLI
             </p>
-            <p className="lead rise" style={{ animationDelay: "140ms" }}>
+            <p
+              className="rise mb-6.5 max-w-[46ch] text-[15.5px]"
+              style={{ animationDelay: "140ms" }}
+            >
               A desktop window for opening Session Manager shells: it tells you
               when a profile is ready before you touch a terminal, runs sign-in
               and sessions inside the app, and finds any managed instance worth
               connecting to.
             </p>
-            <div className="actions rise" style={{ animationDelay: "210ms" }}>
+            <div
+              className="rise flex flex-wrap items-center gap-3"
+              style={{ animationDelay: "210ms" }}
+            >
               <a
-                className="btn primary"
+                className="btn btn-primary gap-2"
                 href="https://github.com/andikurnia/rust-ssm-manager"
                 target="_blank"
                 rel="noopener"
@@ -234,13 +292,16 @@ export default function App() {
           </div>
         </section>
 
-        <section className="section reveal" id="workflow">
-          <div className="section-head">
-            <h2>One session, four moves</h2>
-            <p className="intro muted">
-              From profile to shell without opening a terminal to get there.
-            </p>
-          </div>
+        <section
+          className="reveal border-t border-base-300 py-10 scroll-mt-6"
+          id="workflow"
+        >
+          <h2 className="mb-1.5 text-[23px] font-[620] tracking-[-0.01em]">
+            One session, four moves
+          </h2>
+          <p className="mb-5 max-w-[62ch] text-base-content/70">
+            From profile to shell without opening a terminal to get there.
+          </p>
           <ol className="workflow">
             {WORKFLOW.map((step, index) => (
               <li key={step.title}>
@@ -248,71 +309,91 @@ export default function App() {
                   {String(index + 1).padStart(2, "0")}
                 </span>
                 <div>
-                  <h3>{step.title}</h3>
-                  <p className="muted">{step.line}</p>
+                  <h3 className="mb-1 text-[15px] font-semibold">
+                    {step.title}
+                  </h3>
+                  <p className="m-0 text-[13.5px] leading-[1.55] text-base-content/70">
+                    {step.line}
+                  </p>
                 </div>
               </li>
             ))}
           </ol>
         </section>
 
-        <section className="section reveal">
-          <div className="section-head">
-            <h2>Inside the window</h2>
-            <p className="intro muted">
-              Status, search, and setup, in that order.
-            </p>
-          </div>
+        <section className="reveal border-t border-base-300 py-10 scroll-mt-6">
+          <h2 className="mb-1.5 text-[23px] font-[620] tracking-[-0.01em]">
+            Inside the window
+          </h2>
+          <p className="mb-5 max-w-[62ch] text-base-content/70">
+            Status, search, and setup, in that order.
+          </p>
           <Suspense fallback={<div className="showcase-frame reel-fallback">Loading the demo…</div>}>
             <Reel paused={paused} onToggle={() => setPaused((value) => !value)} />
           </Suspense>
         </section>
 
-        <section className="section reveal" id="features">
-          <div className="section-head">
-            <h2>Every feature, where it lives</h2>
-            <p className="intro muted">
-              Pick a feature: the window on the right frames exactly where it
-              appears in the app.
-            </p>
-          </div>
+        <section
+          className="reveal border-t border-base-300 py-10 scroll-mt-6"
+          id="features"
+        >
+          <h2 className="mb-1.5 text-[23px] font-[620] tracking-[-0.01em]">
+            Every feature, where it lives
+          </h2>
+          <p className="mb-5 max-w-[62ch] text-base-content/70">
+            Pick a feature: the window on the right frames exactly where it
+            appears in the app.
+          </p>
           <FeatureExplorer />
         </section>
 
-        <section className="section reveal" id="run">
-          <div className="section-head">
-            <h2>Run it</h2>
-            <p className="intro muted">
-              Rust, Tauri, and the AWS credential cache you already have. No
-              CLI wrapping, no agents.
-            </p>
-          </div>
-          <div className="code">
-            <pre>
-              <span className="prompt">$ </span>
+        <section
+          className="reveal border-t border-base-300 py-10 scroll-mt-6"
+          id="run"
+        >
+          <h2 className="mb-1.5 text-[23px] font-[620] tracking-[-0.01em]">
+            Run it
+          </h2>
+          <p className="mb-5 max-w-[62ch] text-base-content/70">
+            Rust, Tauri, and the AWS credential cache you already have. No
+            CLI wrapping, no agents.
+          </p>
+          <div className="flex max-w-[640px] items-start gap-2.5 rounded-box border border-base-300 bg-base-200 p-4">
+            <pre className="m-0 min-w-0 flex-1 whitespace-pre-wrap break-all font-mono text-[13px] leading-[1.7]">
+              <span className="select-none text-base-content/45">$ </span>
               {COMMAND.split("\n").join("\n$ ")}
             </pre>
-            <button type="button" className={`copy${copied ? " copied" : ""}`} onClick={copyCommand}>
+            <button
+              type="button"
+              className={`btn btn-ghost btn-xs${copied ? " border-success/50 text-success" : " border-base-300 text-base-content/75"}`}
+              onClick={copyCommand}
+            >
               {copied ? "Copied" : "Copy"}
             </button>
           </div>
         </section>
 
-        <section className="section support reveal" id="support">
-          <p className="muted">
+        <section
+          className="reveal flex flex-wrap items-center gap-4.5 border-t border-base-300 py-10 scroll-mt-6 max-[640px]:gap-4"
+          id="support"
+        >
+          <p className="m-0 max-w-[58ch] text-base-content/70">
             SSM Manager is free and open source. If it saves you a terminal
             tab, you can support its development through PayPal.
           </p>
-          <DonateButton theme={theme} />
+          <div className="ml-auto max-[640px]:ml-0 max-[640px]:w-full">
+            <DonateButton theme={theme} />
+          </div>
         </section>
       </main>
 
-      <footer>
-        <div className="wrap foot">
+      <footer className="mt-6 border-t border-base-300">
+        <div className="mx-auto flex max-w-[1120px] flex-wrap items-center gap-3 px-6 py-6 text-[13px] text-base-content/60">
           <img src="./logo.svg" alt="" width="20" height="20" />
           <span>SSM Manager</span>
-          <span className="spacer" />
+          <span className="ml-auto" />
           <a
+            className="inline-flex items-center gap-1.5 hover:text-primary"
             href="https://github.com/andikurnia/rust-ssm-manager"
             target="_blank"
             rel="noopener"

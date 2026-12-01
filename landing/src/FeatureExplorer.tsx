@@ -141,7 +141,7 @@ export default function FeatureExplorer() {
   const zoom = zoomFor(active.box, shot.w, shot.h);
 
   return (
-    <div className="explorer">
+    <div className="explorer grid grid-cols-[minmax(0,300px)_minmax(0,1fr)] overflow-hidden rounded-box border border-base-300 bg-base-100 max-[760px]:grid-cols-1">
       <div className="explorer-list">
         {FEATURES.map((feature, index) => (
           <button
@@ -165,7 +165,7 @@ export default function FeatureExplorer() {
           <p className="detail-body">{active.body}</p>
         </div>
 
-        <figure className="shot detail-shot">
+        <figure className="m-0 overflow-hidden rounded-box border border-base-300">
           <div className="shot-frame">
             <div
               className="shot-zoom"
@@ -221,7 +221,7 @@ export default function FeatureExplorer() {
             </div>
           </div>
         </figure>
-        <p className="muted note">
+        <p className="mt-3 text-[12.5px] text-base-content/70">
           The amber frame marks where this lives in the app; the view zooms to
           it without cropping the screenshot.
         </p>
