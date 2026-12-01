@@ -376,25 +376,55 @@ header {
   overflow: hidden;
 }
 
-.shot-window {
+/* Fixed viewport; the image inside pans and zooms under it, so the full
+   screenshot stays whole and only the view moves. */
+.shot-frame {
   position: relative;
   width: 100%;
+  aspect-ratio: 16 / 9;
+  background: var(--bg);
+  overflow: hidden;
 }
 
-.shot-window img {
+.shot-zoom {
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 0;
+}
+
+/* Centered per-shot box: exact aspect of the screenshot (no distortion),
+   letterboxed inside the 16:9 frame when the shot is narrower. */
+.img-box {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  height: 100%;
+  transform: translateX(-50%);
+}
+
+.img-box img {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
-  height: auto;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 0.28s cubic-bezier(0.2, 0, 0, 1);
 }
 
-/* The frame marking the feature's home in the app. Geometry snaps to the
-   feature (no layout animation); only its arrival animates. */
+.img-box img.show {
+  opacity: 1;
+}
+
+/* The frame marking the feature's home. Its border and radius are divided
+   by the zoom level, so the line always reads as 2px on screen. */
 .spot {
   position: absolute;
-  border: 2px solid var(--amber);
+  border-style: solid;
+  border-color: var(--amber);
+  border-width: calc(2px / var(--z, 1));
   background: color-mix(in oklab, var(--amber) 12%, transparent);
-  border-radius: 4px;
-  animation: spot-in 0.35s cubic-bezier(0.2, 0, 0, 1) both;
+  border-radius: calc(4px / var(--z, 1));
 }
 
 @keyframes spot-in {
@@ -507,6 +537,16 @@ footer {
 @media (prefers-reduced-motion: no-preference) {
   html {
     scroll-behavior: smooth;
+  }
+
+  /* The pan-and-zoom between features. Geometry lands instantly for
+     reduced-motion visitors; only the path is animated. */
+  .shot-zoom {
+    transition: transform 0.4s cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  .spot {
+    animation: spot-in 0.35s cubic-bezier(0.2, 0, 0, 1) both;
   }
 
   .reveal {

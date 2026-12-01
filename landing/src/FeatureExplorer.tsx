@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 
 type Shot = "main" | "login";
 
@@ -96,11 +96,49 @@ const FEATURES: Feature[] = [
   },
 ];
 
+/**
+ * Where to park the image so the framed region reads at a comfortable
+ * distance: the region should span about 72% of the frame, never zoom out,
+ * and pan so its center lands mid-frame. The bounds guarantee the image
+ * always covers the viewport (a narrower shot zooms out just enough first),
+ * so no empty edge can wander into view. Pure percentage math, no measuring.
+ */
+function zoomFor(
+  box: [number, number, number, number],
+  shotW: number,
+  shotH: number,
+) {
+  const [left, top, width, height] = box;
+  const FRAME_AR = 16 / 9;
+  const boxWidth = shotW / shotH / FRAME_AR;
+  const offsetX = (1 - boxWidth) / 2;
+  const requested = Math.min(
+    Math.max(Math.min(72 / width, 72 / height), 1.05),
+    3.2,
+  );
+  const scale = Math.max(requested, 1 / boxWidth);
+  const cx = (left + width / 2) / 100;
+  const cy = (top + height / 2) / 100;
+  const clampX = (value: number) =>
+    Math.min(
+      Math.max(value, (1 - offsetX) / boxWidth - scale),
+      -offsetX / boxWidth,
+    );
+  const clampY = (value: number) =>
+    Math.min(Math.max(value, 1 - scale), 0);
+  return {
+    scale,
+    x: clampX(0.5 - cx * scale) * 100,
+    y: clampY(0.5 - cy * scale) * 100,
+  };
+}
+
 export default function FeatureExplorer() {
   const [activeId, setActiveId] = useState(FEATURES[0].id);
   const active = FEATURES.find((feature) => feature.id === activeId) ?? FEATURES[0];
   const shot = SHOTS[active.shot];
   const [left, top, width, height] = active.box;
+  const zoom = zoomFor(active.box, shot.w, shot.h);
 
   return (
     <div className="explorer">
@@ -119,34 +157,74 @@ export default function FeatureExplorer() {
         ))}
       </div>
 
-      <div className="explorer-detail rise" key={active.id}>
-        <h3>{active.title}</h3>
-        <p className="detail-body">{active.body}</p>
+      <div className="explorer-detail">
+        {/* Keyed so the copy re-enters per feature while the shot below stays
+            mounted and animates its pan-and-zoom instead. */}
+        <div className="rise" key={active.id}>
+          <h3>{active.title}</h3>
+          <p className="detail-body">{active.body}</p>
+        </div>
+
         <figure className="shot detail-shot">
-          <div
-            className="shot-window"
-            style={{ aspectRatio: `${shot.w} / ${shot.h}` }}
-          >
-            <img
-              src={shot.src}
-              width={shot.w}
-              height={shot.h}
-              loading="lazy"
-              alt={`${active.title}: the SSM Manager window with this feature framed`}
-            />
-            <span
-              className="spot"
-              aria-hidden="true"
-              style={{
-                left: `${left}%`,
-                top: `${top}%`,
-                width: `${width}%`,
-                height: `${height}%`,
-              }}
-            />
+          <div className="shot-frame">
+            <div
+              className="shot-zoom"
+              style={
+                {
+                  "--z": zoom.scale,
+                  transform: `translate(${zoom.x}%, ${zoom.y}%) scale(${zoom.scale})`,
+                } as CSSProperties
+              }
+            >
+              <div
+                className="img-box"
+                style={{ aspectRatio: `${shot.w} / ${shot.h}` }}
+              >
+                <img
+                  src={SHOTS.main.src}
+                  width={SHOTS.main.w}
+                  height={SHOTS.main.h}
+                  loading="lazy"
+                  alt={
+                    active.shot === "main"
+                      ? `SSM Manager: ${active.title} framed in the main window`
+                      : ""
+                  }
+                  aria-hidden={active.shot !== "main"}
+                  className={active.shot === "main" ? "show" : ""}
+                />
+                <img
+                  src={SHOTS.login.src}
+                  width={SHOTS.login.w}
+                  height={SHOTS.login.h}
+                  loading="lazy"
+                  alt={
+                    active.shot === "login"
+                      ? `SSM Manager: ${active.title} framed in the login view`
+                      : ""
+                  }
+                  aria-hidden={active.shot !== "login"}
+                  className={active.shot === "login" ? "show" : ""}
+                />
+                <span
+                  key={active.id}
+                  className="spot"
+                  aria-hidden="true"
+                  style={{
+                    left: `${left}%`,
+                    top: `${top}%`,
+                    width: `${width}%`,
+                    height: `${height}%`,
+                  }}
+                />
+              </div>
+            </div>
           </div>
         </figure>
-        <p className="muted note">The amber frame marks where this lives in the app.</p>
+        <p className="muted note">
+          The amber frame marks where this lives in the app; the view zooms to
+          it without cropping the screenshot.
+        </p>
       </div>
     </div>
   );
