@@ -6,7 +6,32 @@ import Showcase from "./Showcase";
 import FeatureExplorer from "./FeatureExplorer";
 import { GitHubIcon } from "./icons";
 
-const PAYPAL_BUTTON = "./assets/paypal-donate.png";
+type LandingTheme = "dark" | "light";
+
+const THEME_KEY = "ssm-landing-theme";
+const PAYPAL_DARK = "./assets/paypal-donate.png";
+// Derived from the dark plate: achromatic pixels inverted, blue mark kept.
+const PAYPAL_LIGHT = "./assets/paypal-donate-light.png";
+
+/** PayPal's donate graphic per skin: their black plate on graphite, the
+ *  inverted white plate on paper. Same 646x250 asset shape, no layout shift. */
+function DonateButton({ theme }: { theme: LandingTheme }) {
+  return (
+    <a
+      className="paybtn"
+      href="https://paypal.me/andikurnia"
+      target="_blank"
+      rel="noopener"
+    >
+      <img
+        src={theme === "light" ? PAYPAL_LIGHT : PAYPAL_DARK}
+        alt="Donate with PayPal"
+        width="646"
+        height="250"
+      />
+    </a>
+  );
+}
 
 const COMMAND = [
   "git clone https://github.com/andikurnia/rust-ssm-manager.git",
@@ -41,6 +66,28 @@ export default function App() {
     window.matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
   const [copied, setCopied] = useState(false);
+  // Applied during the initializer so a saved "light" never flashes dark.
+  const [theme, setTheme] = useState<LandingTheme>(() => {
+    let saved: string | null = null;
+    try {
+      saved = window.localStorage.getItem(THEME_KEY);
+    } catch {
+      /* no storage, default stands */
+    }
+    const chosen =
+      saved === "light" || saved === "dark" ? (saved as LandingTheme) : "dark";
+    document.documentElement.dataset.theme = chosen;
+    return chosen;
+  });
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      window.localStorage.setItem(THEME_KEY, theme);
+    } catch {
+      /* session keeps the choice */
+    }
+  }, [theme]);
 
   // One toggle drives both moving parts: the reel and the 3D mark.
   useEffect(() => {
@@ -110,6 +157,33 @@ export default function App() {
             <a href="#features">Features</a>
             <a href="#run">Run it</a>
           </nav>
+          <div className="theme-switch" role="group" aria-label="Color theme">
+            <button
+              type="button"
+              className={theme === "dark" ? "on" : undefined}
+              aria-pressed={theme === "dark"}
+              aria-label="Dark theme"
+              title="Dark theme"
+              onClick={() => setTheme("dark")}
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              className={theme === "light" ? "on" : undefined}
+              aria-pressed={theme === "light"}
+              aria-label="Light theme"
+              title="Light theme"
+              onClick={() => setTheme("light")}
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8" />
+                <path d="M12 2v2M12 20v2M4 12H2M22 12h-2M6.34 6.34l-1.41 1.41M17.66 17.66l1.41 1.41M6.34 17.66l-1.41-1.41M19.07 4.93l-1.41 1.41" />
+              </svg>
+            </button>
+          </div>
           <span className="spacer" />
           <a
             className="ghost"
@@ -148,19 +222,7 @@ export default function App() {
                 <GitHubIcon />
                 View on GitHub
               </a>
-              <a
-                className="paybtn"
-                href="https://paypal.me/andikurnia"
-                target="_blank"
-                rel="noopener"
-              >
-                <img
-                  src={PAYPAL_BUTTON}
-                  alt="Donate with PayPal"
-                  width="646"
-                  height="250"
-                />
-              </a>
+              <DonateButton theme={theme} />
             </div>
           </div>
           <div className="stage-wrap rise" style={{ animationDelay: "120ms" }}>
@@ -262,19 +324,7 @@ export default function App() {
             SSM Manager is free and open source. If it saves you a terminal
             tab, you can support its development through PayPal.
           </p>
-          <a
-            className="paybtn"
-            href="https://paypal.me/andikurnia"
-            target="_blank"
-            rel="noopener"
-          >
-            <img
-              src={PAYPAL_BUTTON}
-              alt="Donate with PayPal"
-              width="646"
-              height="250"
-            />
-          </a>
+          <DonateButton theme={theme} />
         </section>
       </main>
 

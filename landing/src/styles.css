@@ -17,6 +17,19 @@
   box-sizing: border-box;
 }
 
+/* Light skin: the app's console-light values, so both surfaces share one
+   identity. Applies via <html data-theme="light">. */
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: oklch(97% 0.008 85);
+  --panel: oklch(93.5% 0.01 85);
+  --line: oklch(86.5% 0.012 85);
+  --text: oklch(22% 0.012 78);
+  --amber: oklch(50% 0.15 70);
+  --amber-ink: oklch(97% 0.01 85);
+  --success: oklch(44% 0.13 152);
+}
+
 html {
   background: var(--bg);
   color-scheme: dark;
@@ -87,6 +100,50 @@ header {
 .bar nav a:hover {
   color: var(--amber);
   text-decoration: none;
+}
+
+/* Dark | Light segment, the landing's mirror of the app's Display switcher. */
+.theme-switch {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.theme-switch button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 32px;
+  border: 0;
+  background: transparent;
+  color: color-mix(in oklab, var(--text) 65%, transparent);
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.theme-switch button + button {
+  border-left: 1px solid var(--line);
+}
+
+.theme-switch button:hover {
+  color: var(--text);
+  background: color-mix(in oklab, var(--amber) 8%, transparent);
+}
+
+.theme-switch button.on {
+  background: color-mix(in oklab, var(--amber) 16%, transparent);
+  color: var(--amber);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--amber) 45%, transparent);
+}
+
+.theme-switch svg {
+  width: 16px;
+  height: 16px;
 }
 
 :focus-visible {
@@ -686,6 +743,11 @@ footer {
     order: 9;
     width: 100%;
     margin-left: 0;
+  }
+
+  .theme-switch button {
+    width: 44px;
+    height: 44px;
   }
 
   .actions .btn {
