@@ -1,6 +1,8 @@
 import { useEffect, useRef, Suspense, lazy } from "react";
 import { Player, type PlayerRef } from "@remotion/player";
 
+import { useT } from "./i18n";
+
 const Showcase = lazy(() => import("./Showcase"));
 
 /** The proof reel: a Remotion playback of the app's own screens. Split into
@@ -14,6 +16,7 @@ export default function Reel({
   onToggle: () => void;
 }) {
   const playerRef = useRef<PlayerRef>(null);
+  const t = useT();
   const parked = useRef(false);
 
   useEffect(() => {
@@ -33,7 +36,7 @@ export default function Reel({
   return (
     <>
       <div className="showcase-frame">
-        <Suspense fallback={<div className="reel-fallback">Loading the demo…</div>}>
+        <Suspense fallback={<div className="reel-fallback">{t("reel.loading")}</div>}>
           <Player
             ref={playerRef}
             component={Showcase}
@@ -56,10 +59,10 @@ export default function Reel({
           aria-pressed={paused}
           onClick={onToggle}
         >
-          {paused ? "Play animation" : "Pause animation"}
+          {paused ? t("reel.play") : t("reel.pause")}
         </button>
         <span className="text-[12.5px] text-base-content/70">
-          Sample data: documentation addresses and placeholder accounts.
+          {t("reel.sample")}
         </span>
       </div>
     </>

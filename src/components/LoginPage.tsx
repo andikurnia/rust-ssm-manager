@@ -2,13 +2,14 @@ import { Fragment, useEffect, useState, type ReactNode } from "react";
 
 import {
   dependencyInfo,
-  kindLabel,
   openUrl,
   type AwsEnv,
   type DependencyInfo,
   type Profile,
   type ProfileCheck,
 } from "../api";
+import { MARK, useI18n, withNodes } from "../i18n";
+import type { MsgKey } from "../locales/en";
 import { Icon, ProfileMenu, localizeNotes, useDisclosure } from "./Chrome";
 
 /**
@@ -47,6 +48,8 @@ export default function LoginPage({
   /** Bumped by every Refresh, so the dependency card re-scans the PATH. */
   refreshNonce: number;
 }) {
+  const { t, lang, setLang } = useI18n();
+
   return (
     <div className="login-shell bg-base-100 text-base-content">
       {/* Left rail: identity and session state. The main navbar lives behind
@@ -65,13 +68,13 @@ export default function LoginPage({
               SSM Manager
             </h1>
             <p className="text-sm text-base-content/80">
-              AWS SSM sessions without the CLI
+              {t("brand.tagline")}
             </p>
           </div>
         </div>
 
         <div className="flex flex-col gap-3">
-          <span className="micro">Profile</span>
+          <span className="micro">{t("rail.profile")}</span>
           <ProfileMenu
             profiles={profiles}
             selected={selected}
@@ -83,7 +86,7 @@ export default function LoginPage({
                 {profile.name}
               </span>
               <span className="badge badge-outline badge-xs">
-                {kindLabel[profile.kind]}
+                {t(`kind.${profile.kind}`)}
               </span>
             </div>
           )}
@@ -108,7 +111,7 @@ export default function LoginPage({
                 !error && (
                   <span className="flex items-center gap-2 text-base-content/60">
                     <span className="loading loading-spinner loading-xs" />
-                    Checking session…
+                    {t("login.checking")}
                   </span>
                 )
               )}
@@ -116,15 +119,39 @@ export default function LoginPage({
           )}
         </div>
 
+        {/* The language is settable before the first session: the OS default
+            may still be wrong for this machine, and nothing else in the
+            login rail offers a way out. */}
+        <div className="flex flex-col gap-1.5">
+          <span className="micro">{t("pref.language")}</span>
+          <div className="flex gap-1">
+            <button
+              type="button"
+              className={`btn btn-xs flex-1 ${lang === "en" ? "theme-on" : ""}`}
+              aria-pressed={lang === "en"}
+              onClick={() => setLang("en")}
+            >
+              EN
+            </button>
+            <button
+              type="button"
+              className={`btn btn-xs flex-1 ${lang === "ja" ? "theme-on" : ""}`}
+              aria-pressed={lang === "ja"}
+              onClick={() => setLang("ja")}
+            >
+              日本語
+            </button>
+          </div>
+        </div>
+
         <p className="login-foot text-xs text-base-content/80">
-          Credentials come from your local AWS CLI caches
-          {env ? (
-            <>
-              {" "}
-              (<span className="font-mono">{env.config_path}</span>)
-            </>
-          ) : null}
-          .
+          {env
+            ? withNodes(t("login.credsFootPath", { path: MARK }), [
+                <span key="path" className="font-mono">
+                  {env.config_path}
+                </span>,
+              ])
+            : t("login.credsFoot")}
         </p>
       </aside>
 
@@ -147,7 +174,7 @@ export default function LoginPage({
                 ) : (
                   <>
                     <Icon name="refresh" className="size-3.5" />
-                    Retry
+                    {t("action.retry")}
                   </>
                 )}
               </button>
@@ -167,7 +194,7 @@ export default function LoginPage({
         {profiles === null && !error && (
           <div className="flex flex-col items-center justify-center gap-2 py-10 text-sm text-base-content/60">
             <span className="loading loading-spinner loading-md" />
-            <span>Loading AWS profiles…</span>
+            <span>{t("login.loadingProfiles")}</span>
           </div>
         )}
 
@@ -180,7 +207,7 @@ export default function LoginPage({
             {check.notes.length > 0 && (
               <ul className="ml-4 list-disc space-y-1 text-sm text-base-content/70">
                 {check.notes.map((note) => (
-                  <li key={note}>{localizeNotes(note)}</li>
+                  <li key={note}>{localizeNotes(note, lang)}</li>
                 ))}
               </ul>
             )}
@@ -210,7 +237,7 @@ export default function LoginPage({
                 ) : (
                   <>
                     <Icon name="refresh" className="size-3.5" />
-                    Refresh
+                    {t("action.refresh")}
                   </>
                 )}
               </button>
@@ -221,7 +248,7 @@ export default function LoginPage({
                   onClick={onSignIn}
                 >
                   <Icon name="terminal" className="size-4" />
-                  Sign in
+                  {t("action.signIn")}
                 </button>
               )}
             </div>
@@ -238,11 +265,13 @@ export default function LoginPage({
 type OsKey = "linux-x64" | "linux-arm" | "macos" | "windows";
 
 type OsInstall = {
+  /** The OS's own name — a product name, kept literal. */
   label: string;
-  cli: { cmd: string; url: string; label: string };
-  smp: { cmd: string; url: string; label: string; foot?: string };
+  /** Download buttons and footnotes are prose and go through the dict. */
+  cli: { cmd: string; url: string; label: MsgKey };
+  smp: { cmd: string; url: string; label: MsgKey; foot?: MsgKey };
   /** Debian/Ubuntu variant; chosen over `smp` when the distro family says so. */
-  smpDebian?: { cmd: string; url: string; label: string; foot?: string };
+  smpDebian?: { cmd: string; url: string; label: MsgKey; foot?: MsgKey };
 };
 
 const OS_ORDER: OsKey[] = ["linux-x64", "linux-arm", "macos", "windows"];
@@ -255,19 +284,19 @@ const INSTALL: Record<OsKey, OsInstall> = {
     cli: {
       cmd: 'curl "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o awscliv2.zip\nunzip awscliv2.zip\nsudo ./aws/install',
       url: "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip",
-      label: "Download .zip",
+      label: "dl.zip",
     },
     smp: {
       cmd: 'curl -o session-manager-plugin.rpm "https://s3.amazonaws.com/session-manager-plugin/downloads/latest/Linux_64bit/session-manager-plugin.rpm"\nsudo rpm -i session-manager-plugin.rpm',
       url: "https://s3.amazonaws.com/session-manager-plugin/downloads/latest/Linux_64bit/session-manager-plugin.rpm",
-      label: "Download .rpm",
-      foot: "Debian and Ubuntu: the docs page links the .deb build for this same release.",
+      label: "dl.rpm",
+      foot: "foot.debianRpm",
     },
     smpDebian: {
       cmd: 'curl -o session-manager-plugin.deb "https://s3.amazonaws.com/session-manager-plugin/downloads/latest/Ubuntu_64bit/session-manager-plugin.deb"\nsudo dpkg -i session-manager-plugin.deb',
       url: "https://s3.amazonaws.com/session-manager-plugin/downloads/latest/Ubuntu_64bit/session-manager-plugin.deb",
-      label: "Download .deb",
-      foot: "Amazon Linux, Fedora, RHEL: the docs page links the .rpm build for this same release.",
+      label: "dl.deb",
+      foot: "foot.rpmFamily",
     },
   },
   "linux-arm": {
@@ -275,19 +304,19 @@ const INSTALL: Record<OsKey, OsInstall> = {
     cli: {
       cmd: 'curl "https://awscli.amazonaws.com/awscli-exe-linux-aarch64.zip" -o awscliv2.zip\nunzip awscliv2.zip\nsudo ./aws/install',
       url: "https://awscli.amazonaws.com/awscli-exe-linux-aarch64.zip",
-      label: "Download .zip",
+      label: "dl.zip",
     },
     smp: {
       cmd: 'curl -o session-manager-plugin.rpm "https://s3.amazonaws.com/session-manager-plugin/downloads/latest/Linux_ARM64bit/session-manager-plugin.rpm"\nsudo rpm -i session-manager-plugin.rpm',
       url: "https://s3.amazonaws.com/session-manager-plugin/downloads/latest/Linux_ARM64bit/session-manager-plugin.rpm",
-      label: "Download .rpm",
-      foot: "Debian and Ubuntu: the docs page links the .deb build for this same release.",
+      label: "dl.rpm",
+      foot: "foot.debianRpm",
     },
     smpDebian: {
       cmd: 'curl -o session-manager-plugin.deb "https://s3.amazonaws.com/session-manager-plugin/downloads/latest/Ubuntu_64bit/session-manager-plugin.deb"\nsudo dpkg -i session-manager-plugin.deb',
       url: "https://s3.amazonaws.com/session-manager-plugin/downloads/latest/Ubuntu_64bit/session-manager-plugin.deb",
-      label: "Download .deb",
-      foot: "The docs page also lists an ARM64 .rpm build for RPM-based distros.",
+      label: "dl.deb",
+      foot: "foot.arm64Rpm",
     },
   },
   macos: {
@@ -295,13 +324,13 @@ const INSTALL: Record<OsKey, OsInstall> = {
     cli: {
       cmd: 'curl "https://awscli.amazonaws.com/AWSCLIV2.pkg" -o AWSCLIV2.pkg\nsudo installer -pkg AWSCLIV2.pkg -tgt /',
       url: "https://awscli.amazonaws.com/AWSCLIV2.pkg",
-      label: "Download .pkg",
+      label: "dl.pkg",
     },
     smp: {
       cmd: 'curl "https://s3.amazonaws.com/session-manager-plugin/downloads/latest/macOS_64bit/session-manager-plugin.pkg" -o session-manager-plugin.pkg\nsudo installer -pkg session-manager-plugin.pkg -tgt /',
       url: "https://s3.amazonaws.com/session-manager-plugin/downloads/latest/macOS_64bit/session-manager-plugin.pkg",
-      label: "Download .pkg",
-      foot: "Homebrew also works: brew install --cask session-manager-plugin.",
+      label: "dl.pkg",
+      foot: "foot.homebrew",
     },
   },
   windows: {
@@ -309,13 +338,13 @@ const INSTALL: Record<OsKey, OsInstall> = {
     cli: {
       cmd: 'msiexec /i "https://awscli.amazonaws.com/AWSCLIV2.msi"',
       url: "https://awscli.amazonaws.com/AWSCLIV2.msi",
-      label: "Download .msi",
+      label: "dl.msi",
     },
     smp: {
       cmd: 'msiexec /i "https://s3.amazonaws.com/session-manager-plugin/downloads/latest/Windows_64bit/session-manager-plugin.msi"',
       url: "https://s3.amazonaws.com/session-manager-plugin/downloads/latest/Windows_64bit/session-manager-plugin.msi",
-      label: "Download .msi",
-      foot: "Run from PowerShell or cmd; no admin shell needed for the per-user install.",
+      label: "dl.msi",
+      foot: "foot.windows",
     },
   },
 };
@@ -363,8 +392,8 @@ type DepRow = {
   why: ReactNode;
   cmd: string;
   url: string;
-  label: string;
-  foot?: string;
+  label: MsgKey;
+  foot?: MsgKey;
   docs: string;
 };
 
@@ -376,6 +405,7 @@ type DepRow = {
  * rather than blocking the card.
  */
 function DependenciesCard({ refreshNonce }: { refreshNonce: number }) {
+  const { t } = useI18n();
   const [deps, setDeps] = useState<DependencyInfo | null>(null);
   const [unavailable, setUnavailable] = useState(false);
   const [override, setOverride] = useState<OsKey | null>(null);
@@ -429,26 +459,28 @@ function DependenciesCard({ refreshNonce }: { refreshNonce: number }) {
     {
       key: "cli",
       name: "AWS CLI v2",
-      why: (
-        <>
-          Runs the sign-in commands:{" "}
-          <span className="font-mono text-xs">aws sso login</span>,{" "}
-          <span className="font-mono text-xs">aws login</span>
-        </>
-      ),
+      why: withNodes(t("deps.cliWhy", { a: MARK, b: MARK }), [
+        <span key="a" className="font-mono text-xs">
+          aws sso login
+        </span>,
+        <span key="b" className="font-mono text-xs">
+          aws login
+        </span>,
+      ]),
       ...install.cli,
       docs: CLI_DOCS,
     },
     {
       key: "smp",
       name: "Session Manager plugin",
-      why: (
-        <>
-          Carries the <span className="font-mono text-xs">Connect</span> /{" "}
-          <span className="font-mono text-xs">Terminal</span> sessions to the
-          instance
-        </>
-      ),
+      why: withNodes(t("deps.smpWhy", { a: MARK, b: MARK }), [
+        <span key="a" className="font-mono text-xs">
+          Connect
+        </span>,
+        <span key="b" className="font-mono text-xs">
+          Terminal
+        </span>,
+      ]),
       ...smp,
       docs: SMP_DOCS,
     },
@@ -504,11 +536,8 @@ function DependenciesCard({ refreshNonce }: { refreshNonce: number }) {
 
   return (
     <div className="border-t border-base-300 pt-5">
-      <h3 className="text-base font-semibold">Dependencies</h3>
-      <p className="mt-1 text-xs text-base-content/60">
-        Sign-in and remote sessions shell out to these. Install once, then
-        press Refresh.
-      </p>
+      <h3 className="text-base font-semibold">{t("deps.title")}</h3>
+      <p className="mt-1 text-xs text-base-content/60">{t("deps.lead")}</p>
 
       <div className="mt-3 rounded-box border border-base-300/60 bg-base-200/60 px-3 py-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -517,16 +546,16 @@ function DependenciesCard({ refreshNonce }: { refreshNonce: number }) {
               className="inline-block size-1.5 rounded-full bg-success"
               aria-hidden="true"
             />
-            Detected:{" "}
+            {t("deps.detected")}{" "}
             <strong className="font-semibold text-base-content">
               {detectedLabel}
             </strong>
           </span>
           <span className="flex flex-wrap items-center gap-2 whitespace-nowrap text-xs text-base-content/60">
-            Install for
+            {t("deps.installFor")}
             <select
               className="select select-bordered select-sm"
-              aria-label="Operating system to install for"
+              aria-label={t("deps.osLabel")}
               value={osKey}
               onChange={(event) => setOverride(event.target.value as OsKey)}
             >
@@ -559,8 +588,8 @@ function DependenciesCard({ refreshNonce }: { refreshNonce: number }) {
                 {deps.aws_cli.installed
                   ? deps.aws_cli.version
                     ? ` · v${deps.aws_cli.version}`
-                    : " · installed"
-                  : " · not installed"}
+                    : t("deps.installed")
+                  : t("deps.notInstalled")}
               </span>
               <span className="flex items-center gap-1.5 text-xs text-base-content/80">
                 <Icon
@@ -570,13 +599,15 @@ function DependenciesCard({ refreshNonce }: { refreshNonce: number }) {
                   }`}
                 />
                 SSM plugin
-                {deps.ssm_plugin.installed ? " · installed" : " · not installed"}
+                {deps.ssm_plugin.installed
+                  ? t("deps.installed")
+                  : t("deps.notInstalled")}
               </span>
             </>
           )}
           {unavailable && (
             <span className="text-xs text-base-content/60">
-              Status unavailable; refresh to retry.
+              {t("deps.statusUnavailable")}
             </span>
           )}
         </div>
@@ -595,7 +626,7 @@ function DependenciesCard({ refreshNonce }: { refreshNonce: number }) {
             steps.toggle();
           }}
         >
-          Install steps
+          {t("deps.steps")}
         </summary>
         <div className="collapse-content px-0 pb-0">
       {rows.map((row, index) => (
@@ -628,11 +659,11 @@ function DependenciesCard({ refreshNonce }: { refreshNonce: number }) {
               onClick={() => void copy(row.key, row.cmd)}
             >
               {copied === row.key ? (
-                "Copied"
+                t("action.copied")
               ) : (
                 <>
                   <Icon name="copy" className="size-3" />
-                  Copy
+                  {t("action.copy")}
                 </>
               )}
             </button>
@@ -645,19 +676,19 @@ function DependenciesCard({ refreshNonce }: { refreshNonce: number }) {
               onClick={() => open(row.url)}
             >
               <Icon name="externalLink" className="size-3" />
-              {row.label}
+              {t(row.label)}
             </button>
             <button
               type="button"
               className="link text-xs text-base-content/60 hover:text-primary"
               onClick={() => open(row.docs)}
             >
-              Installation guide
+              {t("deps.installGuide")}
             </button>
           </div>
 
           {row.foot && (
-            <p className="text-[11px] text-base-content/60">{row.foot}</p>
+            <p className="text-[11px] text-base-content/60">{t(row.foot)}</p>
           )}
         </div>
       ))}
@@ -674,25 +705,35 @@ function DependenciesCard({ refreshNonce }: { refreshNonce: number }) {
       </details>
 
       <p className="mt-1 text-[11px] text-base-content/60">
-        Status is read from your <span className="font-mono">PATH</span>; links
-        and commands target the selected OS and fall back to the official AWS
-        docs.
+        {withNodes(t("deps.pathFoot", { path: MARK }), [
+          <span key="path" className="font-mono">
+            PATH
+          </span>,
+        ])}
       </p>
     </div>
   );
 }
 
 function NoProfiles({ env, onReload }: { env: AwsEnv | null; onReload: () => void }) {
+  const { t } = useI18n();
+
   return (
     <div className="py-6 text-center">
       <Icon
         name="alertTriangle"
         className="mx-auto size-8 text-base-content/55"
       />
-      <p className="mt-3 text-sm font-medium">No AWS profiles found</p>
+      <p className="mt-3 text-sm font-medium">{t("none.title")}</p>
       <p className="mt-1 text-xs text-base-content/60">
-        Create one with <span className="font-mono">aws configure</span> or{" "}
-        <span className="font-mono">aws configure sso</span>, then refresh.
+        {withNodes(t("none.body", { a: MARK, b: MARK }), [
+          <span key="a" className="font-mono">
+            aws configure
+          </span>,
+          <span key="b" className="font-mono">
+            aws configure sso
+          </span>,
+        ])}
       </p>
       {env && (
         <p className="mt-2 font-mono text-xs text-base-content/60">
@@ -701,7 +742,7 @@ function NoProfiles({ env, onReload }: { env: AwsEnv | null; onReload: () => voi
       )}
       <button type="button" className="btn btn-sm mt-4" onClick={onReload}>
         <Icon name="refresh" className="size-3.5" />
-        Reload
+        {t("action.reload")}
       </button>
     </div>
   );

@@ -12,6 +12,14 @@ test.describe("login gate", () => {
     await expect(
       mock.page.getByText(/aws sso login --sso-session corp/),
     ).toBeVisible();
+    // The rail footnote splits the path into a mono span; the split marker
+    // must not eat the spaces around it or the sentence glues itself into
+    // one unbreakable run that overflows the rail.
+    await expect(
+      mock.page.getByText(
+        /Credentials come from your local AWS CLI caches \(\/home\/dev\/\.aws\/config\)/,
+      ),
+    ).toBeVisible();
     // The workspace is not reachable without a session.
     await expect(
       mock.page.getByRole("heading", { name: "Managed instances" }),

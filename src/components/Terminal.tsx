@@ -7,6 +7,7 @@ import { Terminal as XTerm } from "@xterm/xterm";
 import { useEffect, useRef, useState } from "react";
 
 import { ptyKill, ptyResize, ptyWrite, runSignIn, startSession } from "../api";
+import { useT } from "../i18n";
 
 type SessionProps = {
   mode: "session";
@@ -32,6 +33,7 @@ type Props = SessionProps | SignInProps;
 
 export default function Terminal(props: Props) {
   const { mode, profile, onEnded } = props;
+  const t = useT();
   // Unavailable in sign-in mode; kept as plain strings so the effect below has
   // stable, primitive dependencies either way.
   const region = props.mode === "session" ? props.region : "";
@@ -143,8 +145,8 @@ export default function Terminal(props: Props) {
           <span className="loading loading-spinner loading-md" />
           <span>
             {mode === "session"
-              ? `Connecting to ${target}…`
-              : `Starting the sign-in command…`}
+              ? t("terminal.connecting", { target })
+              : t("terminal.startingSignIn")}
           </span>
         </div>
       )}

@@ -139,9 +139,11 @@
   --screen-ink: #160e04;
 }
 
-/* The theme segment: daisyUI join, wearing the app's Display-switcher tint
-   on the active side instead of the default base fill. */
-.theme-seg .join-item.btn-active {
+/* The theme and language segments: daisyUI joins, wearing the app's
+   Display-switcher tint on the active side instead of the default base
+   fill. */
+.theme-seg .join-item.btn-active,
+.lang-seg .join-item.btn-active {
   background: color-mix(in oklab, var(--color-primary) 16%, transparent);
   color: var(--color-primary);
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-primary) 45%, transparent);
@@ -305,6 +307,129 @@
   color: color-mix(in oklab, var(--color-base-content) 82%, transparent);
 }
 
+/* Two skins, side by side: the rail's own furniture — mark, session line,
+   Display switcher — rendered in each palette, so the pair reads even
+   though the app ships no light-mode screenshot. Each chip carries its own
+   tokens; nothing here follows the page theme. */
+.skins-demo {
+  display: flex;
+  gap: 12px;
+  margin: 0 0 16px;
+}
+
+.skin-chip {
+  flex: 1;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--chip-line);
+  border-radius: var(--radius-box);
+  background: var(--chip-bg);
+  color: var(--chip-text);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.skin-dark {
+  --chip-bg: #110f0c;
+  --chip-panel: #1b1813;
+  --chip-line: #2d2924;
+  --chip-text: #ebe7e1;
+  --chip-amber: #eba440;
+  --chip-ink: #160e04;
+  --chip-ok: #65c281;
+}
+
+.skin-light {
+  --chip-bg: oklch(97% 0.008 85);
+  --chip-panel: oklch(93.5% 0.01 85);
+  --chip-line: oklch(86.5% 0.012 85);
+  --chip-text: oklch(22% 0.012 78);
+  --chip-amber: oklch(50% 0.15 70);
+  --chip-ink: oklch(97% 0.01 85);
+  --chip-ok: oklch(44% 0.13 152);
+}
+
+.chip-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.chip-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  background: var(--chip-amber);
+  color: var(--chip-ink);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.chip-status {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 10px 0 12px;
+  color: color-mix(in oklab, var(--chip-text) 72%, transparent);
+}
+
+.chip-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--chip-ok);
+}
+
+.chip-display {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--chip-line);
+}
+
+.chip-display > span {
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: color-mix(in oklab, var(--chip-text) 60%, transparent);
+}
+
+.chip-toggle {
+  display: flex;
+  gap: 4px;
+}
+
+.chip-toggle span {
+  padding: 3px 9px;
+  border: 1px solid var(--chip-line);
+  border-radius: 4px;
+  background: var(--chip-panel);
+  font-size: 11.5px;
+}
+
+.chip-toggle .on {
+  background: color-mix(in oklab, var(--chip-amber) 16%, var(--chip-panel));
+  border-color: color-mix(in oklab, var(--chip-amber) 45%, transparent);
+  color: var(--chip-amber);
+  font-weight: 600;
+}
+
+@media (max-width: 560px) {
+  .skins-demo {
+    flex-direction: column;
+  }
+}
+
 /* Fixed viewport; the image inside pans and zooms under it, so the full
    screenshot stays whole and only the view moves. */
 .shot-frame {
@@ -428,6 +553,24 @@
     to {
       opacity: 1;
       transform: none;
+    }
+  }
+
+  /* The theme switch: the new skin wipes out from the button pressed, the
+     old one holding still beneath. Reached only when JS starts a View
+     Transition; reduced-motion visitors swap instantly instead. */
+  ::view-transition-old(root) {
+    animation: none;
+  }
+
+  ::view-transition-new(root) {
+    clip-path: circle(0 at var(--theme-x, 50%) var(--theme-y, 50%));
+    animation: theme-reveal 0.5s cubic-bezier(0.2, 0, 0, 1) forwards;
+  }
+
+  @keyframes theme-reveal {
+    to {
+      clip-path: circle(150% at var(--theme-x, 50%) var(--theme-y, 50%));
     }
   }
 }

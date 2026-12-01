@@ -106,6 +106,31 @@ test.describe("main workspace", () => {
     await mock.page.getByRole("button", { name: "Dark" }).click();
     await expect(html).toHaveAttribute("data-theme", "console");
   });
+
+  test("language switch translates the UI and persists", async ({ mock }) => {
+    mock.load(readyScenario());
+    await mock.goto();
+
+    const html = mock.page.locator("html");
+    await mock.page.getByRole("button", { name: "日本語" }).click();
+    await expect(
+      mock.page.getByRole("heading", { name: "マネージドインスタンス" }),
+    ).toBeVisible();
+    await expect(html).toHaveAttribute("lang", "ja");
+
+    // The choice lives in localStorage and survives a reload, so the OS
+    // default never quietly takes it back.
+    await mock.page.reload();
+    await expect(
+      mock.page.getByRole("heading", { name: "マネージドインスタンス" }),
+    ).toBeVisible();
+
+    await mock.page.getByRole("button", { name: "EN", exact: true }).click();
+    await expect(
+      mock.page.getByRole("heading", { name: "Managed instances" }),
+    ).toBeVisible();
+    await expect(html).toHaveAttribute("lang", "en");
+  });
 });
 
 test.describe("terminal", () => {

@@ -34,6 +34,9 @@ aws-sdk-ec2 = "1"
 # turning failures into actionable messages.
 aws-smithy-runtime-api = "1"
 portable-pty = "0.9"
+# The OS's preferred locale for the UI language default: native locale APIs
+# on Windows, macOS and Linux, so one crate covers every platform we ship.
+sys-locale = "0.3"
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]

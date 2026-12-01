@@ -12,7 +12,7 @@ use std::collections::HashSet;
 use std::env;
 
 use ssm_manager_lib::aws::instances::SsmInstance;
-use ssm_manager_lib::aws::{client, instances, profiles, session};
+use ssm_manager_lib::aws::{client, i18n, instances, profiles, session};
 
 fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
@@ -54,7 +54,7 @@ fn main() {
     for profile in &profiles {
         println!("\n--- {}", profile.name);
         println!("{profile:#?}");
-        match ssm_manager_lib::aws::check(&profile.name) {
+        match ssm_manager_lib::aws::check(&profile.name, i18n::Lang::En) {
             Ok(check) => println!("check: {check:#?}"),
             Err(error) => println!("check failed: {error}"),
         }

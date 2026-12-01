@@ -8,6 +8,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use ssm_manager_lib::aws::i18n::Lang;
 use ssm_manager_lib::aws::profiles::{
     Paths, check_at, env_info_at, launch_command_for_at, list_at, logout_at,
 };
@@ -173,7 +174,7 @@ fn static_keys_are_always_ready() {
     let sandbox = Sandbox::new("static");
     sandbox.write_credentials("[dev]\naws_access_key_id = AKIA\naws_secret_access_key = secret\n");
 
-    let check = check_at(&sandbox.paths, "dev").unwrap();
+    let check = check_at(&sandbox.paths, "dev", Lang::En).unwrap();
     assert!(check.ready);
     assert_eq!(check.headline, "Static access keys found");
     assert!(check.sign_in_steps.is_empty());
@@ -185,7 +186,7 @@ fn login_profile_readiness_follows_the_cached_token() {
     sandbox.write_config("[default]\nlogin_session = arn:aws:iam::123456789012:user/me\n");
 
     // No cache at all: not signed in, with a command to fix it.
-    let check = check_at(&sandbox.paths, "default").unwrap();
+    let check = check_at(&sandbox.paths, "default", Lang::En).unwrap();
     assert!(!check.ready);
     assert_eq!(check.headline, "Not signed in");
     assert_eq!(
@@ -195,7 +196,7 @@ fn login_profile_readiness_follows_the_cached_token() {
 
     // A valid token belongs to this session ARN.
     sandbox.write_login_token("session.json", LOGIN_ME_VALID, true);
-    let check = check_at(&sandbox.paths, "default").unwrap();
+    let check = check_at(&sandbox.paths, "default", Lang::En).unwrap();
     assert!(check.ready);
     assert!(check.headline.contains("aws login"));
     assert_eq!(
@@ -205,7 +206,7 @@ fn login_profile_readiness_follows_the_cached_token() {
 
     // An expired token with a refresh token stays ready.
     sandbox.write_login_token("session.json", LOGIN_ME_EXPIRED, true);
-    let check = check_at(&sandbox.paths, "default").unwrap();
+    let check = check_at(&sandbox.paths, "default", Lang::En).unwrap();
     assert!(check.ready);
     assert!(check.notes.iter().any(|note| note.contains("expired")));
 }
@@ -216,7 +217,7 @@ fn expired_login_token_without_refresh_is_not_ready() {
     sandbox.write_config("[default]\nlogin_session = arn:aws:iam::123456789012:user/me\n");
     sandbox.write_login_token("session.json", LOGIN_ME_EXPIRED, false);
 
-    let check = check_at(&sandbox.paths, "default").unwrap();
+    let check = check_at(&sandbox.paths, "default", Lang::En).unwrap();
     assert!(!check.ready);
     assert_eq!(check.headline, "`aws login` session expired");
     assert!(
@@ -234,7 +235,7 @@ fn login_token_for_another_session_arn_is_ignored() {
     // Same cache, but a token for a different account: not ours.
     sandbox.write_login_token("session.json", LOGIN_OTHER, true);
 
-    let check = check_at(&sandbox.paths, "default").unwrap();
+    let check = check_at(&sandbox.paths, "default", Lang::En).unwrap();
     assert!(!check.ready);
 }
 
@@ -247,13 +248,13 @@ fn sso_readiness_tracks_token_expiry() {
     );
 
     // Nothing cached.
-    let check = check_at(&sandbox.paths, "dev").unwrap();
+    let check = check_at(&sandbox.paths, "dev", Lang::En).unwrap();
     assert!(!check.ready);
     assert_eq!(check.headline, "Not logged in");
 
     // Expired token: the login hint names the session, not the profile.
     sandbox.write_sso_token("token.json", "https://corp.awsapps.com/start", PAST);
-    let check = check_at(&sandbox.paths, "dev").unwrap();
+    let check = check_at(&sandbox.paths, "dev", Lang::En).unwrap();
     assert!(!check.ready);
     assert_eq!(check.headline, "SSO token expired");
     assert!(
@@ -267,7 +268,7 @@ fn sso_readiness_tracks_token_expiry() {
 
     // A live token makes it ready.
     sandbox.write_sso_token("token.json", "https://corp.awsapps.com/start", FUTURE);
-    let check = check_at(&sandbox.paths, "dev").unwrap();
+    let check = check_at(&sandbox.paths, "dev", Lang::En).unwrap();
     assert!(check.ready);
     assert_eq!(check.headline, "SSO token cached");
 }
@@ -282,7 +283,7 @@ fn the_newest_matching_sso_token_wins() {
     // A token for a different start URL must not count.
     sandbox.write_sso_token("other.json", "https://elsewhere.awsapps.com/start", FUTURE);
 
-    let check = check_at(&sandbox.paths, "dev").unwrap();
+    let check = check_at(&sandbox.paths, "dev", Lang::En).unwrap();
     assert!(check.ready);
     assert_eq!(check.token_expires_at.as_deref(), Some(FUTURE));
 }
@@ -301,14 +302,14 @@ fn assume_role_chains_report_the_broken_link() {
     sandbox
         .write_credentials("[default]\naws_access_key_id = AKIA\naws_secret_access_key = secret\n");
 
-    let good = check_at(&sandbox.paths, "good").unwrap();
+    let good = check_at(&sandbox.paths, "good", Lang::En).unwrap();
     assert!(good.ready);
 
-    let bad = check_at(&sandbox.paths, "bad").unwrap();
+    let bad = check_at(&sandbox.paths, "bad", Lang::En).unwrap();
     assert!(!bad.ready);
     assert!(bad.notes.iter().any(|note| note.contains("ghost")));
 
-    let naked = check_at(&sandbox.paths, "naked").unwrap();
+    let naked = check_at(&sandbox.paths, "naked", Lang::En).unwrap();
     assert!(!naked.ready);
     assert!(
         naked
@@ -323,7 +324,7 @@ fn incomplete_profiles_offer_both_routes() {
     let sandbox = Sandbox::new("incomplete");
     sandbox.write_config("[profile empty]\nregion = us-east-1\n");
 
-    let check = check_at(&sandbox.paths, "empty").unwrap();
+    let check = check_at(&sandbox.paths, "empty", Lang::En).unwrap();
     assert!(!check.ready);
     assert_eq!(check.headline, "No credentials configured");
     assert!(check.sign_in_steps[0].contains("aws configure --profile empty"));
@@ -335,7 +336,7 @@ fn unknown_profile_is_an_error() {
     let sandbox = Sandbox::new("missing");
     sandbox.write_config("[default]\nregion = us-east-1\n");
 
-    let err = check_at(&sandbox.paths, "nope").unwrap_err();
+    let err = check_at(&sandbox.paths, "nope", Lang::En).unwrap_err();
     assert!(err.contains("not found"), "{err}");
     assert!(logout_at(&sandbox.paths, "nope").is_err());
 }

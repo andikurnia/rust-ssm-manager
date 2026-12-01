@@ -9,6 +9,9 @@ import {
   useVideoConfig,
 } from "remotion";
 
+import type { MsgKey } from "./locales/en";
+import { useT } from "./i18n";
+
 const clamp = {
   extrapolateLeft: "clamp",
   extrapolateRight: "clamp",
@@ -21,7 +24,8 @@ const DURATION = 400;
 const SWAP_AT = 226;
 
 type Beat = {
-  text: string;
+  /** Resolved through the page's dictionary before the callout renders. */
+  text: MsgKey;
   inAt: number;
   outAt: number;
   /** The region on screen, in composition percent: left, top, width, height. */
@@ -45,7 +49,7 @@ type Beat = {
  */
 const BEATS: Beat[] = [
   {
-    text: "profile readiness, watched in the rail",
+    text: "reel.beat1",
     inAt: 44,
     outAt: 100,
     box: [0.8, 22.5, 13.3, 8.1],
@@ -53,7 +57,7 @@ const BEATS: Beat[] = [
     screen: 1,
   },
   {
-    text: "search the whole fleet: id, hostname, or IP",
+    text: "reel.beat2",
     inAt: 108,
     outAt: 164,
     box: [25.8, 1, 58.6, 4.2],
@@ -61,7 +65,7 @@ const BEATS: Beat[] = [
     screen: 1,
   },
   {
-    text: "Connect here, or hand the session to your terminal",
+    text: "reel.beat3",
     inAt: 172,
     outAt: 232,
     box: [81.3, 13.3, 11.2, 4.4],
@@ -69,7 +73,7 @@ const BEATS: Beat[] = [
     screen: 1,
   },
   {
-    text: "sign-in runs in an in-app terminal",
+    text: "reel.beat4",
     inAt: 272,
     outAt: 326,
     box: [42.3, 2.1, 38.7, 16.05],
@@ -77,7 +81,7 @@ const BEATS: Beat[] = [
     screen: 2,
   },
   {
-    text: "Ubuntu detected, the right package offered",
+    text: "reel.beat5",
     inAt: 334,
     outAt: 386,
     box: [42.3, 29, 38.7, 13.78],
@@ -85,7 +89,7 @@ const BEATS: Beat[] = [
     screen: 2,
   },
   {
-    text: "install steps, only when something is missing",
+    text: "reel.beat6",
     inAt: 334,
     outAt: 386,
     box: [42.3, 42.78, 38.7, 28],
@@ -208,6 +212,7 @@ function Callout({
 export default function Showcase() {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
+  const t = useT();
 
   const enter = spring({
     frame,
@@ -256,7 +261,7 @@ export default function Showcase() {
             <Fragment key={beat.text}>
               <Spot box={beat.box} inAt={beat.inAt} outAt={beat.outAt} />
               <Callout
-                text={beat.text}
+                text={t(beat.text)}
                 inAt={beat.inAt}
                 outAt={beat.outAt}
                 left={beat.callout[0]}
@@ -282,7 +287,7 @@ export default function Showcase() {
             <Fragment key={beat.text}>
               <Spot box={beat.box} inAt={beat.inAt} outAt={beat.outAt} />
               <Callout
-                text={beat.text}
+                text={t(beat.text)}
                 inAt={beat.inAt}
                 outAt={beat.outAt}
                 left={beat.callout[0]}

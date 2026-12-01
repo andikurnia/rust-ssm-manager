@@ -160,6 +160,11 @@ export function installTauriMock(scenario: MockScenario) {
         return scenario.checks[name] ?? notReadyCheck(name);
       }
 
+      case "system_locale":
+        // English on purpose: the suite asserts English copy, and a saved
+        // `ssm-lang` still wins over this the way it wins over the OS.
+        return "en-US";
+
       case "logout_profile": {
         // Simulate the effect of deleting the cache: the profile is no longer
         // ready, which is what drives the UI back to the login page.

@@ -1,7 +1,9 @@
-import { useEffect, useState, lazy, Suspense } from "react";
+import { useEffect, useRef, useState, lazy, Suspense } from "react";
 
 import FeatureExplorer from "./FeatureExplorer";
+import { useI18n, useT } from "./i18n";
 import { GitHubIcon } from "./icons";
+import type { MsgKey } from "./locales/en";
 
 // Both heavy sections (the player and the WebGL mark) ship as separate
 // chunks; the shell paints with a static mark and a named loading state.
@@ -18,6 +20,8 @@ const PAYPAL_LIGHT = "./assets/paypal-donate-light.png";
 /** PayPal's donate graphic per skin: their black plate on graphite, the
  *  inverted white plate on paper. Same 646x250 asset shape, no layout shift. */
 function DonateButton({ theme }: { theme: LandingTheme }) {
+  const t = useT();
+
   return (
     <a
       className="paybtn"
@@ -27,7 +31,7 @@ function DonateButton({ theme }: { theme: LandingTheme }) {
     >
       <img
         src={theme === "light" ? PAYPAL_LIGHT : PAYPAL_DARK}
-        alt="Donate with PayPal"
+        alt={t("donate.alt")}
         width="646"
         height="250"
       />
@@ -42,27 +46,42 @@ const COMMAND = [
   "pnpm tauri dev",
 ].join("\n");
 
-/** The session loop, in order. */
-const WORKFLOW = [
-  {
-    title: "Select a profile",
-    line: "Readiness and token expiry are read from your AWS CLI cache.",
-  },
-  {
-    title: "Sign in if needed",
-    line: "The command runs in an in-app terminal; the list reloads when it exits.",
-  },
-  {
-    title: "Find the instance",
-    line: "Search by id, hostname, or IP, then narrow by tag.",
-  },
-  {
-    title: "Open the session",
-    line: "Connect here, or hand the session to your terminal.",
-  },
-] as const;
+/** The session loop, in order; the copy itself lives in `locales/`. */
+const WORKFLOW: { title: MsgKey; line: MsgKey }[] = [
+  { title: "workflow.1.title", line: "workflow.1.line" },
+  { title: "workflow.2.title", line: "workflow.2.line" },
+  { title: "workflow.3.title", line: "workflow.3.line" },
+  { title: "workflow.4.title", line: "workflow.4.line" },
+];
+
+/** The theme switch as a reveal: the new skin wipes out from the button
+ *  that asked for it. Browsers without the View Transitions API — and
+ *  visitors who prefer reduced motion — take the instant swap instead. */
+function revealTheme(origin: HTMLElement, apply: () => void) {
+  const doc = document as Document & {
+    startViewTransition?: (update: () => void) => {
+      ready: Promise<void>;
+      finished: Promise<void>;
+    };
+  };
+  const rect = origin.getBoundingClientRect();
+  const root = document.documentElement;
+  root.style.setProperty("--theme-x", `${rect.left + rect.width / 2}px`);
+  root.style.setProperty("--theme-y", `${rect.top + rect.height / 2}px`);
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!doc.startViewTransition || reduced) {
+    apply();
+    return;
+  }
+  const transition = doc.startViewTransition(apply);
+  // Switching again mid-wipe skips the first transition; neither a skip nor
+  // an empty snapshot should surface as an unhandled rejection.
+  transition.ready.catch(() => {});
+  transition.finished.catch(() => {});
+}
 
 export default function App() {
+  const { t, lang, setLang } = useI18n();
   const [paused, setPaused] = useState(() =>
     window.matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
@@ -80,9 +99,21 @@ export default function App() {
     document.documentElement.dataset.theme = chosen;
     return chosen;
   });
+  /** The header button that asked for the last switch; feeds the reveal. */
+  const themeOrigin = useRef<HTMLElement | null>(null);
 
+  // The switcher writes the theme onto <html> so daisyUI's per-theme blocks
+  // take over, remembers the choice across launches, and — when the change
+  // came from a click — wipes the new skin out from that button. The write
+  // lives inside the View Transition so the old snapshot never sees it.
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
+    const origin = themeOrigin.current;
+    themeOrigin.current = null;
+    const apply = () => {
+      document.documentElement.dataset.theme = theme;
+    };
+    if (origin) revealTheme(origin, apply);
+    else apply();
     try {
       window.localStorage.setItem(THEME_KEY, theme);
     } catch {
@@ -148,41 +179,44 @@ export default function App() {
             <strong className="text-[15px] font-semibold">SSM Manager</strong>
           </a>
           <nav
-            aria-label="Sections"
+            aria-label={t("nav.sections")}
             className="flex gap-4 max-[640px]:order-last max-[640px]:basis-full"
           >
             <a
               className="text-[13.5px] text-base-content/65 transition-colors hover:text-primary hover:no-underline"
               href="#workflow"
             >
-              Workflow
+              {t("nav.workflow")}
             </a>
             <a
               className="text-[13.5px] text-base-content/65 transition-colors hover:text-primary hover:no-underline"
               href="#features"
             >
-              Features
+              {t("nav.features")}
             </a>
             <a
               className="text-[13.5px] text-base-content/65 transition-colors hover:text-primary hover:no-underline"
               href="#run"
             >
-              Run it
+              {t("nav.run")}
             </a>
           </nav>
           <div className="ml-auto flex items-center gap-2">
             <div
               className="join join-sm theme-seg"
               role="group"
-              aria-label="Color theme"
+              aria-label={t("theme.group")}
             >
               <button
                 type="button"
                 className={`join-item btn btn-sm h-9 w-9 max-[640px]:h-11 max-[640px]:w-11${theme === "dark" ? " btn-active" : ""}`}
                 aria-pressed={theme === "dark"}
-                aria-label="Dark theme"
-                title="Dark theme"
-                onClick={() => setTheme("dark")}
+                aria-label={t("theme.dark")}
+                title={t("theme.dark")}
+                onClick={(event) => {
+                  themeOrigin.current = event.currentTarget;
+                  setTheme("dark");
+                }}
               >
                 <svg
                   className="h-4 w-4"
@@ -201,9 +235,12 @@ export default function App() {
                 type="button"
                 className={`join-item btn btn-sm h-9 w-9 max-[640px]:h-11 max-[640px]:w-11${theme === "light" ? " btn-active" : ""}`}
                 aria-pressed={theme === "light"}
-                aria-label="Light theme"
-                title="Light theme"
-                onClick={() => setTheme("light")}
+                aria-label={t("theme.light")}
+                title={t("theme.light")}
+                onClick={(event) => {
+                  themeOrigin.current = event.currentTarget;
+                  setTheme("light");
+                }}
               >
                 <svg
                   className="h-4 w-4"
@@ -220,6 +257,30 @@ export default function App() {
                 </svg>
               </button>
             </div>
+            {/* The language segment mirrors the theme one: same join, same
+                active pill, labels that name themselves in their own tongue. */}
+            <div
+              className="join join-sm lang-seg"
+              role="group"
+              aria-label={t("lang.group")}
+            >
+              <button
+                type="button"
+                className={`join-item btn btn-sm h-9 px-2.5 max-[640px]:h-11${lang === "en" ? " btn-active" : ""}`}
+                aria-pressed={lang === "en"}
+                onClick={() => setLang("en")}
+              >
+                EN
+              </button>
+              <button
+                type="button"
+                className={`join-item btn btn-sm h-9 px-2.5 max-[640px]:h-11${lang === "ja" ? " btn-active" : ""}`}
+                aria-pressed={lang === "ja"}
+                onClick={() => setLang("ja")}
+              >
+                日本語
+              </button>
+            </div>
             <a
               className="btn btn-outline btn-sm gap-2 h-9 max-[640px]:h-11"
               href="https://github.com/andikurnia/rust-ssm-manager"
@@ -227,7 +288,7 @@ export default function App() {
               rel="noopener"
             >
               <GitHubIcon />
-              GitHub
+              {t("nav.github")}
             </a>
           </div>
         </div>
@@ -252,16 +313,13 @@ export default function App() {
               className="rise mb-3.5 text-lg font-[550] text-primary"
               style={{ animationDelay: "70ms" }}
             >
-              AWS SSM sessions without the CLI
+              {t("hero.tagline")}
             </p>
             <p
               className="rise mb-6.5 max-w-[46ch] text-[15.5px]"
               style={{ animationDelay: "140ms" }}
             >
-              A desktop window for opening Session Manager shells: it tells you
-              when a profile is ready before you touch a terminal, runs sign-in
-              and sessions inside the app, and finds any managed instance worth
-              connecting to.
+              {t("hero.body")}
             </p>
             <div
               className="rise flex flex-wrap items-center gap-3"
@@ -274,7 +332,7 @@ export default function App() {
                 rel="noopener"
               >
                 <GitHubIcon />
-                View on GitHub
+                {t("hero.viewOnGitHub")}
               </a>
               <DonateButton theme={theme} />
             </div>
@@ -297,10 +355,10 @@ export default function App() {
           id="workflow"
         >
           <h2 className="mb-1.5 text-[23px] font-[620] tracking-[-0.01em]">
-            One session, four moves
+            {t("workflow.title")}
           </h2>
           <p className="mb-5 max-w-[62ch] text-base-content/70">
-            From profile to shell without opening a terminal to get there.
+            {t("workflow.lead")}
           </p>
           <ol className="workflow">
             {WORKFLOW.map((step, index) => (
@@ -310,10 +368,10 @@ export default function App() {
                 </span>
                 <div>
                   <h3 className="mb-1 text-[15px] font-semibold">
-                    {step.title}
+                    {t(step.title)}
                   </h3>
                   <p className="m-0 text-[13.5px] leading-[1.55] text-base-content/70">
-                    {step.line}
+                    {t(step.line)}
                   </p>
                 </div>
               </li>
@@ -323,12 +381,12 @@ export default function App() {
 
         <section className="reveal border-t border-base-300 py-10 scroll-mt-6">
           <h2 className="mb-1.5 text-[23px] font-[620] tracking-[-0.01em]">
-            Inside the window
+            {t("reel.title")}
           </h2>
           <p className="mb-5 max-w-[62ch] text-base-content/70">
-            Readiness, search, connect, and setup, in that order.
+            {t("reel.lead")}
           </p>
-          <Suspense fallback={<div className="showcase-frame reel-fallback">Loading the demo…</div>}>
+          <Suspense fallback={<div className="showcase-frame reel-fallback">{t("reel.loading")}</div>}>
             <Reel paused={paused} onToggle={() => setPaused((value) => !value)} />
           </Suspense>
         </section>
@@ -338,11 +396,10 @@ export default function App() {
           id="features"
         >
           <h2 className="mb-1.5 text-[23px] font-[620] tracking-[-0.01em]">
-            Every feature, where it lives
+            {t("features.title")}
           </h2>
           <p className="mb-5 max-w-[62ch] text-base-content/70">
-            Pick a feature: the window on the right frames exactly where it
-            appears in the app.
+            {t("features.lead")}
           </p>
           <FeatureExplorer />
         </section>
@@ -352,11 +409,10 @@ export default function App() {
           id="run"
         >
           <h2 className="mb-1.5 text-[23px] font-[620] tracking-[-0.01em]">
-            Run it
+            {t("run.title")}
           </h2>
           <p className="mb-5 max-w-[62ch] text-base-content/70">
-            Rust, Tauri, and the AWS credential cache you already have. No
-            CLI wrapping, no agents.
+            {t("run.lead")}
           </p>
           <div className="flex max-w-[640px] items-start gap-2.5 rounded-box border border-base-300 bg-base-200 p-4">
             <pre className="m-0 min-w-0 flex-1 whitespace-pre-wrap break-all font-mono text-[13px] leading-[1.7]">
@@ -368,7 +424,7 @@ export default function App() {
               className={`btn btn-ghost btn-xs${copied ? " border-success/50 text-success" : " border-base-300 text-base-content/75"}`}
               onClick={copyCommand}
             >
-              {copied ? "Copied" : "Copy"}
+              {copied ? t("run.copied") : t("run.copy")}
             </button>
           </div>
         </section>
@@ -378,8 +434,7 @@ export default function App() {
           id="support"
         >
           <p className="m-0 max-w-[58ch] text-base-content/70">
-            SSM Manager is free and open source. If it saves you a terminal
-            tab, you can support its development through PayPal.
+            {t("support.body")}
           </p>
           <div className="ml-auto max-[640px]:ml-0 max-[640px]:w-full">
             <DonateButton theme={theme} />

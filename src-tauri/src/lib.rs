@@ -16,8 +16,15 @@ fn list_profiles() -> Result<Vec<Profile>, String> {
 }
 
 #[tauri::command]
-fn check_profile(name: String) -> Result<ProfileCheck, String> {
-    aws::check(&name)
+fn check_profile(name: String, lang: String) -> Result<ProfileCheck, String> {
+    aws::check(&name, aws::i18n::Lang::from_tag(&lang))
+}
+
+/// The OS's preferred locale ("ja-JP", "en-US", …), read through sys-locale
+/// so each platform answers from its own native API.
+#[tauri::command]
+fn system_locale() -> String {
+    sys_locale::get_locale().unwrap_or_default()
 }
 
 /// Deletes the profile's cached session tokens so the app can log out the
@@ -111,6 +118,7 @@ pub fn run() {
             aws_env,
             list_profiles,
             check_profile,
+            system_locale,
             logout_profile,
             dependency_info,
             open_url,

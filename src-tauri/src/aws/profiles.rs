@@ -13,6 +13,8 @@ use base64::Engine;
 use serde::Serialize;
 use serde_json::Value;
 
+use super::i18n::{Lang, t};
+
 #[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
 pub enum ProfileKind {
@@ -413,11 +415,11 @@ pub fn region_of(name: &str) -> Option<String> {
         .and_then(|profile| profile.region)
 }
 
-pub fn check(name: &str) -> Result<ProfileCheck, String> {
-    check_at(&Paths::detect(), name)
+pub fn check(name: &str, lang: Lang) -> Result<ProfileCheck, String> {
+    check_at(&Paths::detect(), name, lang)
 }
 
-pub fn check_at(paths: &Paths, name: &str) -> Result<ProfileCheck, String> {
+pub fn check_at(paths: &Paths, name: &str, lang: Lang) -> Result<ProfileCheck, String> {
     let profiles = build_profiles(&load_files_at(paths));
     let profile = profiles
         .iter()
@@ -434,102 +436,109 @@ pub fn check_at(paths: &Paths, name: &str) -> Result<ProfileCheck, String> {
             Some(session_arn) => match login_token(paths, session_arn) {
                 Some(token) if token.is_valid || token.can_refresh => {
                     ready = true;
-                    headline = "Signed in with `aws login`".to_string();
+                    headline = t(lang, "headline.signed_in", &[]);
                     if token.is_valid {
-                        notes.push(format!("Access token valid until {}.", token.expires_at));
+                        notes.push(t(
+                            lang,
+                            "note.token_valid_until",
+                            &[("ts", &token.expires_at)],
+                        ));
                     } else {
-                        notes.push(format!(
-                            "Access token expired at {}; a refresh token is present and will be \
-                             tried on the next call. If that fails, run `aws login --profile {}`.",
-                            token.expires_at, profile.name
+                        notes.push(t(
+                            lang,
+                            "note.token_expired_refreshable",
+                            &[("ts", &token.expires_at), ("name", &profile.name)],
                         ));
                     }
                     token_expires_at = Some(token.expires_at);
                 }
                 Some(token) => {
-                    headline = "`aws login` session expired".to_string();
-                    notes.push(format!("Expired at {}.", token.expires_at));
-                    notes.push(format!(
-                        "Run `aws login --profile {}` to sign in again.",
-                        profile.name
+                    headline = t(lang, "headline.login_expired", &[]);
+                    notes.push(t(lang, "note.expired_at", &[("ts", &token.expires_at)]));
+                    notes.push(t(
+                        lang,
+                        "note.run_aws_login_again",
+                        &[("name", &profile.name)],
                     ));
                     token_expires_at = Some(token.expires_at);
                 }
                 None => {
-                    headline = "Not signed in".to_string();
-                    notes.push("No cached `aws login` session matches this profile.".into());
-                    notes.push(format!(
-                        "Run `aws login --profile {}` to sign in.",
-                        profile.name
-                    ));
+                    headline = t(lang, "headline.not_signed_in", &[]);
+                    notes.push(t(lang, "note.no_cached_login", &[]));
+                    notes.push(t(lang, "note.run_aws_login", &[("name", &profile.name)]));
                 }
             },
             None => {
-                headline = "`login_session` is empty".to_string();
-                notes.push(
-                    "Remove the `login_session` line or set it to a valid session ARN.".into(),
-                );
+                headline = t(lang, "headline.login_session_empty", &[]);
+                notes.push(t(lang, "note.remove_login_session", &[]));
             }
         },
         ProfileKind::Static => {
             ready = true;
-            headline = "Static access keys found".to_string();
-            notes.push(
-                "Credentials are stored in plain text in the shared credentials file.".into(),
-            );
+            headline = t(lang, "headline.static_keys", &[]);
+            notes.push(t(lang, "note.plain_text_keys", &[]));
         }
         ProfileKind::Sso | ProfileKind::SsoSession => {
             match profile.sso_start_url.as_deref() {
                 Some(url) if !url.is_empty() => match cached_token(paths, url) {
                     Some(token) if token.is_valid => {
                         ready = true;
-                        headline = "SSO token cached".to_string();
-                        notes.push(format!("Session valid until {}.", token.expires_at));
+                        headline = t(lang, "headline.sso_cached", &[]);
+                        notes.push(t(
+                            lang,
+                            "note.session_valid_until",
+                            &[("ts", &token.expires_at)],
+                        ));
                         token_expires_at = Some(token.expires_at);
                     }
                     Some(token) => {
-                        headline = "SSO token expired".to_string();
-                        notes.push(format!("Expired at {}.", token.expires_at));
-                        notes.push(login_hint(profile));
+                        headline = t(lang, "headline.sso_expired", &[]);
+                        notes.push(t(lang, "note.expired_at", &[("ts", &token.expires_at)]));
+                        notes.push(login_hint(profile, lang));
                         token_expires_at = Some(token.expires_at);
                     }
                     None => {
-                        headline = "Not logged in".to_string();
-                        notes.push("No cached SSO token for this start URL.".into());
-                        notes.push(login_hint(profile));
+                        headline = t(lang, "headline.not_logged_in", &[]);
+                        notes.push(t(lang, "note.no_cached_sso", &[]));
+                        notes.push(login_hint(profile, lang));
                     }
                 },
                 _ => {
-                    headline = "SSO configuration is incomplete".to_string();
-                    notes.push("No `sso_start_url` could be resolved for this profile.".into());
+                    headline = t(lang, "headline.sso_incomplete", &[]);
+                    notes.push(t(lang, "note.no_start_url", &[]));
                 }
             }
             if profile.region.is_none() {
-                notes.push("No default region set, so calls will need one explicitly.".into());
+                notes.push(t(lang, "note.no_region", &[]));
             }
         }
         ProfileKind::AssumeRole => {
             if let Some(source) = profile.source_profile.as_deref() {
                 if profiles.iter().any(|p| p.name == source) {
                     ready = true;
-                    headline = format!("Assumes a role via profile '{source}'");
+                    headline = t(lang, "headline.assumes_via_profile", &[("source", source)]);
                 } else {
-                    headline = "Broken assume-role chain".to_string();
-                    notes.push(format!("`source_profile = {source}` is not defined."));
+                    headline = t(lang, "headline.broken_chain", &[]);
+                    notes.push(t(
+                        lang,
+                        "note.source_profile_undefined",
+                        &[("source", source)],
+                    ));
                 }
             } else if profile.credential_source.is_some() {
                 ready = true;
-                headline = "Assumes a role via credential_source".to_string();
+                headline = t(lang, "headline.assumes_via_credential_source", &[]);
             } else {
-                headline = "Broken assume-role chain".to_string();
-                notes.push("Neither `source_profile` nor `credential_source` is set.".into());
+                headline = t(lang, "headline.broken_chain", &[]);
+                notes.push(t(lang, "note.no_source", &[]));
             }
         }
         ProfileKind::Incomplete => {
-            headline = "No credentials configured".to_string();
-            notes.push(format!(
-                "Add an SSO block or run `aws configure --profile {}`.",
-                profile.name
+            headline = t(lang, "headline.no_credentials", &[]);
+            notes.push(t(
+                lang,
+                "note.add_sso_or_configure",
+                &[("name", &profile.name)],
             ));
         }
     }
@@ -540,7 +549,7 @@ pub fn check_at(paths: &Paths, name: &str) -> Result<ProfileCheck, String> {
         ready,
         headline,
         notes,
-        sign_in_steps: sign_in_steps(profile),
+        sign_in_steps: sign_in_steps(profile, lang),
         launch_command: launch_command(profile),
         token_expires_at,
     })
@@ -676,10 +685,10 @@ pub fn launch_command_for_at(paths: &Paths, name: &str) -> Option<String> {
         .and_then(launch_command)
 }
 
-fn login_hint(profile: &Profile) -> String {
+fn login_hint(profile: &Profile, lang: Lang) -> String {
     match profile.sso_session.as_deref() {
-        Some(session) => format!("Run `aws sso login --sso-session {session}` to sign in."),
-        None => format!("Run `aws sso login --profile {}` to sign in.", profile.name),
+        Some(session) => t(lang, "cmd.sso_login_session", &[("session", session)]),
+        None => t(lang, "cmd.sso_login_profile", &[("name", &profile.name)]),
     }
 }
 
@@ -687,7 +696,7 @@ fn login_hint(profile: &Profile) -> String {
 ///
 /// This app never signs anyone in — it only reads what the AWS CLI cached — so
 /// every path leads back to a CLI command and a Refresh.
-fn sign_in_steps(profile: &Profile) -> Vec<String> {
+fn sign_in_steps(profile: &Profile, lang: Lang) -> Vec<String> {
     let name = &profile.name;
 
     match profile.kind {
@@ -695,9 +704,9 @@ fn sign_in_steps(profile: &Profile) -> Vec<String> {
         ProfileKind::Static => vec![],
 
         ProfileKind::Login => vec![
-            "Install AWS CLI v2 if `aws --version` does not report it.".to_string(),
-            format!("Run `aws login --profile {name}`; it opens a browser to sign in."),
-            "Come back here and press Refresh.".to_string(),
+            t(lang, "step.install_cli", &[]),
+            t(lang, "step.aws_login", &[("name", name)]),
+            t(lang, "step.refresh", &[]),
         ],
 
         ProfileKind::Sso | ProfileKind::SsoSession => {
@@ -706,39 +715,29 @@ fn sign_in_steps(profile: &Profile) -> Vec<String> {
             // A start URL we could not resolve means the SSO block itself is
             // missing, which `aws configure sso` is what repairs.
             if profile.sso_start_url.is_none() {
-                steps.push(format!(
-                    "Run `aws configure sso --profile {name}` to register the start URL."
-                ));
+                steps.push(t(lang, "step.configure_sso", &[("name", name)]));
             }
 
             steps.push(match profile.sso_session.as_deref() {
-                Some(session) => format!("Run `aws sso login --sso-session {session}` to sign in."),
-                None => format!("Run `aws sso login --profile {name}` to sign in."),
+                Some(session) => t(lang, "cmd.sso_login_session", &[("session", session)]),
+                None => t(lang, "cmd.sso_login_profile", &[("name", name)]),
             });
-            steps.push("Come back here and press Refresh.".to_string());
+            steps.push(t(lang, "step.refresh", &[]));
 
             steps
         }
 
         ProfileKind::AssumeRole => vec![
             match profile.source_profile.as_deref() {
-                Some(source) => format!(
-                    "Make sure `source_profile = {source}` points at a profile that exists and \
-                     can authenticate itself."
-                ),
-                None => {
-                    "Set `source_profile`, or `credential_source`, on this profile.".to_string()
-                }
+                Some(source) => t(lang, "step.source_profile_ok", &[("source", source)]),
+                None => t(lang, "step.set_source", &[]),
             },
-            "Fix the chain in your config file, then press Refresh.".to_string(),
+            t(lang, "step.fix_chain", &[]),
         ],
 
         ProfileKind::Incomplete => vec![
-            format!(
-                "Run `aws configure --profile {name}` for access keys, or \
-                 `aws configure sso --profile {name}` for SSO."
-            ),
-            "Press Refresh once the profile has credentials.".to_string(),
+            t(lang, "step.configure_keys", &[("name", name)]),
+            t(lang, "step.refresh_creds", &[]),
         ],
     }
 }
@@ -1053,32 +1052,40 @@ sso_region = eu-west-1
             credentials: Sections::new(),
         };
         let profiles = build_profiles(&files);
-        let steps = |name: &str| {
+        let steps = |name: &str, lang: Lang| {
             sign_in_steps(
                 profiles
                     .iter()
                     .find(|profile| profile.name == name)
                     .unwrap(),
+                lang,
             )
         };
 
         // `aws login` leads with the CLI, then the browser round trip.
-        assert!(steps("default")[0].contains("aws --version"));
-        assert!(steps("default")[1].contains("aws login --profile default"));
+        assert!(steps("default", Lang::En)[0].contains("aws --version"));
+        assert!(steps("default", Lang::En)[1].contains("aws login --profile default"));
 
         // A resolvable start URL means the SSO block already exists, so there
         // is no `aws configure sso` step — only login and refresh.
-        let sso = steps("sso");
+        let sso = steps("sso", Lang::En);
         assert_eq!(sso.len(), 2);
         assert!(sso[0].contains("aws sso login"));
 
         // An assume-role profile is told which link in the chain is broken.
-        assert!(steps("role")[0].contains("source_profile = default"));
+        assert!(steps("role", Lang::En)[0].contains("source_profile = default"));
 
         // An incomplete profile is offered both routes.
-        let empty = steps("empty");
+        let empty = steps("empty", Lang::En);
         assert!(empty[0].contains("aws configure --profile empty"));
         assert!(empty[0].contains("aws configure sso --profile empty"));
+
+        // The Japanese side keeps the commands verbatim and translates the
+        // sentence around them.
+        let ja = steps("sso", Lang::Ja);
+        assert!(ja[0].contains("aws sso login --sso-session corp"));
+        assert!(ja[0].contains("サインイン"));
+        assert_ne!(ja[0], sso[0]);
     }
 
     #[test]

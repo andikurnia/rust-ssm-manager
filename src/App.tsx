@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type FormEvent,
 } from "react";
@@ -12,7 +13,6 @@ import {
   effectiveRegion,
   getAwsEnv,
   isAuthError,
-  kindLabel,
   listInstances,
   listProfiles,
   logoutProfile,
@@ -33,6 +33,7 @@ import {
 } from "./components/Chrome";
 import LoginPage from "./components/LoginPage";
 import Terminal from "./components/Terminal";
+import { MARK, useI18n, useT, withNodes } from "./i18n";
 
 /** Regions offered in the picker; the profile's own region is always added. */
 const COMMON_REGIONS = [
@@ -57,6 +58,32 @@ type ThemeName = "console" | "console-light";
 
 const THEME_KEY = "ssm-theme";
 
+/** The Display switch as a reveal: the new skin wipes out from the button
+ *  that asked for it. Webviews without the View Transitions API — and
+ *  visitors who prefer reduced motion — take the instant swap instead. */
+function revealTheme(origin: HTMLElement, apply: () => void) {
+  const doc = document as Document & {
+    startViewTransition?: (update: () => void) => {
+      ready: Promise<void>;
+      finished: Promise<void>;
+    };
+  };
+  const rect = origin.getBoundingClientRect();
+  const root = document.documentElement;
+  root.style.setProperty("--theme-x", `${rect.left + rect.width / 2}px`);
+  root.style.setProperty("--theme-y", `${rect.top + rect.height / 2}px`);
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!doc.startViewTransition || reduced) {
+    apply();
+    return;
+  }
+  const transition = doc.startViewTransition(apply);
+  // Switching again mid-wipe skips the first transition; neither a skip nor
+  // an empty snapshot should surface as an unhandled rejection.
+  transition.ready.catch(() => {});
+  transition.finished.catch(() => {});
+}
+
 /** Instances fetched per Load more click; also the API's maximum page size. */
 const PAGE_SIZE = 50;
 
@@ -68,6 +95,7 @@ const TIMEZONE =
 const MAX_TIMEOUT_MS = 2_147_483_647;
 
 export default function App() {
+  const { t, lang, setLang } = useI18n();
   const [env, setEnv] = useState<AwsEnv | null>(null);
   const [profiles, setProfiles] = useState<Profile[] | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -113,6 +141,8 @@ export default function App() {
     }
     return "console";
   });
+  /** The Display button that asked for the last switch; feeds the reveal. */
+  const themeOrigin = useRef<HTMLElement | null>(null);
   /** The rail disclosure: instant open, fading close (see useDisclosure). */
   const details = useDisclosure();
 
@@ -153,9 +183,17 @@ export default function App() {
   }, [load]);
 
   // The switcher writes the theme onto <html> so daisyUI's per-theme blocks
-  // take over, and remembers the choice across launches.
+  // take over, remembers the choice across launches, and — when the change
+  // came from a click — wipes the new skin out from that button. The write
+  // lives inside the View Transition so the old snapshot never sees it.
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
+    const origin = themeOrigin.current;
+    themeOrigin.current = null;
+    const apply = () => {
+      document.documentElement.dataset.theme = theme;
+    };
+    if (origin) revealTheme(origin, apply);
+    else apply();
     try {
       window.localStorage.setItem(THEME_KEY, theme);
     } catch {
@@ -304,7 +342,9 @@ export default function App() {
     if (!selected) return;
 
     let cancelled = false;
-    checkProfile(selected)
+    // The language rides along: switching it re-runs the check so the
+    // headline and notes come back in the new language.
+    checkProfile(selected, lang)
       .then((result) => {
         if (!cancelled) setCheck(result);
       })
@@ -315,7 +355,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [selected, checkNonce]);
+  }, [selected, checkNonce, lang]);
 
   // Watch the token's own expiry: when it passes, re-check so a session that
   // dies quietly in the background still redirects to the login page. A delay
@@ -470,13 +510,13 @@ export default function App() {
                   SSM Manager
                 </h1>
                 <p className="text-xs leading-tight text-base-content/80">
-                  AWS SSM sessions without the CLI
+                  {t("brand.tagline")}
                 </p>
               </div>
             </div>
 
             <div className="flex flex-col gap-2">
-              <span className="micro">Profile</span>
+              <span className="micro">{t("rail.profile")}</span>
               <div className="flex flex-wrap items-center gap-2">
                 <ProfileMenu
                   profiles={profiles}
@@ -484,7 +524,7 @@ export default function App() {
                   onSelect={setSelected}
                 />
                 <span className="badge badge-ghost badge-xs">
-                  {profiles?.length ?? 0} profiles
+                  {t("rail.profileCount", { n: profiles?.length ?? 0 })}
                 </span>
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
@@ -492,7 +532,7 @@ export default function App() {
                   {profile.name}
                 </span>
                 <span className="badge badge-outline badge-xs">
-                  {kindLabel[profile.kind]}
+                  {t(`kind.${profile.kind}`)}
                 </span>
               </div>
               {profile.account_id && (
@@ -503,7 +543,7 @@ export default function App() {
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <span className="micro">Session</span>
+              <span className="micro">{t("rail.session")}</span>
               <span className="flex items-start gap-2 text-xs text-base-content/80">
                 <span
                   className={`mt-1 inline-block size-2 shrink-0 rounded-full ${
@@ -515,7 +555,9 @@ export default function App() {
               </span>
               {check.token_expires_at && (
                 <span className="text-xs text-base-content/75">
-                  valid until {formatTimestamp(check.token_expires_at)}
+                  {t("rail.validUntil", {
+                    ts: formatTimestamp(check.token_expires_at, lang),
+                  })}
                 </span>
               )}
             </div>
@@ -533,46 +575,64 @@ export default function App() {
                   details.toggle();
                 }}
               >
-                Profile details
+                {t("rail.details")}
               </summary>
               <div className="collapse-content px-3 pb-2">
                 {check.notes.length > 0 && (
                   <ul className="mb-2 ml-4 list-disc space-y-0.5 text-xs">
                     {check.notes.map((note) => (
-                      <li key={note}>{localizeNotes(note)}</li>
+                      <li key={note}>{localizeNotes(note, lang)}</li>
                     ))}
                   </ul>
                 )}
 
                 <dl className="grid grid-cols-1 gap-2.5">
-                  <Field label="Region" value={profile.region} mono />
-                  <Field label="Account" value={profile.account_id} mono />
-                  <Field label="SSO role" value={profile.sso_role_name} mono />
+                  <Field label={t("field.region")} value={profile.region} mono />
                   <Field
-                    label="SSO session"
+                    label={t("field.account")}
+                    value={profile.account_id}
+                    mono
+                  />
+                  <Field
+                    label={t("field.ssoRole")}
+                    value={profile.sso_role_name}
+                    mono
+                  />
+                  <Field
+                    label={t("field.ssoSession")}
                     value={profile.sso_session}
                     mono
                   />
-                  <Field label="SSO region" value={profile.sso_region} mono />
                   <Field
-                    label="Login session"
+                    label={t("field.ssoRegion")}
+                    value={profile.sso_region}
+                    mono
+                  />
+                  <Field
+                    label={t("field.loginSession")}
                     value={profile.login_session}
                     mono
                   />
                   <Field
-                    label="Start URL"
+                    label={t("field.startUrl")}
                     value={profile.sso_start_url}
                     mono
                   />
-                  <Field label="Role ARN" value={profile.role_arn} mono />
                   <Field
-                    label="Source profile"
+                    label={t("field.roleArn")}
+                    value={profile.role_arn}
+                    mono
+                  />
+                  <Field
+                    label={t("field.sourceProfile")}
                     value={profile.source_profile}
                     mono
                   />
                 </dl>
 
-                <div className="divider my-1 text-xs">Defined in</div>
+                <div className="divider my-1 text-xs">
+                  {t("rail.definedIn")}
+                </div>
                 <ul className="space-y-0.5 text-xs text-base-content/70">
                   <li>
                     {profile.in_config ? "✓" : "—"} config{" "}
@@ -598,7 +658,7 @@ export default function App() {
                 ) : (
                   <>
                     <Icon name="refresh" className="size-3.5" />
-                    Refresh
+                    {t("action.refresh")}
                   </>
                 )}
               </button>
@@ -609,8 +669,8 @@ export default function App() {
                 disabled={logoutBusy || !canLogout}
                 title={
                   canLogout
-                    ? "Delete this profile's cached session and return to the login page"
-                    : "This profile has no cached session to end"
+                    ? t("action.logoutTitleOn")
+                    : t("action.logoutTitleOff")
                 }
               >
                 {logoutBusy ? (
@@ -618,7 +678,7 @@ export default function App() {
                 ) : (
                   <>
                     <Icon name="logout" className="size-3.5" />
-                    Log out
+                    {t("action.logout")}
                   </>
                 )}
               </button>
@@ -626,7 +686,7 @@ export default function App() {
 
             {/* Preferences sit last in the rail, below the session actions. */}
             <div className="flex flex-col gap-1.5">
-              <span className="micro">Display</span>
+              <span className="micro">{t("pref.display")}</span>
               <div className="flex gap-1">
                 <button
                   type="button"
@@ -634,10 +694,13 @@ export default function App() {
                     theme === "console" ? "theme-on" : ""
                   }`}
                   aria-pressed={theme === "console"}
-                  onClick={() => setTheme("console")}
+                  onClick={(event) => {
+                    themeOrigin.current = event.currentTarget;
+                    setTheme("console");
+                  }}
                 >
                   <Icon name="moon" className="size-3" />
-                  Dark
+                  {t("pref.dark")}
                 </button>
                 <button
                   type="button"
@@ -645,10 +708,36 @@ export default function App() {
                     theme === "console-light" ? "theme-on" : ""
                   }`}
                   aria-pressed={theme === "console-light"}
-                  onClick={() => setTheme("console-light")}
+                  onClick={(event) => {
+                    themeOrigin.current = event.currentTarget;
+                    setTheme("console-light");
+                  }}
                 >
                   <Icon name="sun" className="size-3" />
-                  Light
+                  {t("pref.light")}
+                </button>
+              </div>
+            </div>
+
+            {/* Language mirrors the Display row: same buttons, same pill. */}
+            <div className="flex flex-col gap-1.5">
+              <span className="micro">{t("pref.language")}</span>
+              <div className="flex gap-1">
+                <button
+                  type="button"
+                  className={`btn btn-xs flex-1 ${lang === "en" ? "theme-on" : ""}`}
+                  aria-pressed={lang === "en"}
+                  onClick={() => setLang("en")}
+                >
+                  EN
+                </button>
+                <button
+                  type="button"
+                  className={`btn btn-xs flex-1 ${lang === "ja" ? "theme-on" : ""}`}
+                  aria-pressed={lang === "ja"}
+                  onClick={() => setLang("ja")}
+                >
+                  日本語
                 </button>
               </div>
             </div>
@@ -658,14 +747,19 @@ export default function App() {
             <div className="command-bar">
               <div className="flex min-w-0 items-baseline gap-2">
                 <h2 className="truncate text-base font-semibold">
-                  Managed instances
+                  {t("bar.title")}
                 </h2>
                 {items && items.length > 0 && (
                   <span className="text-xs text-base-content/60">
                     {activeQuery
-                      ? `${items.length} match${items.length === 1 ? "" : "es"}`
+                      ? t(
+                          items.length === 1
+                            ? "list.matchOne"
+                            : "list.matchMany",
+                          { n: items.length },
+                        )
                       : hasMore
-                        ? `${items.length}+ loaded`
+                        ? t("list.loadedMore", { n: items.length })
                         : `${items.length}`}
                   </span>
                 )}
@@ -687,8 +781,8 @@ export default function App() {
                   <input
                     type="search"
                     className="min-w-0 grow bg-transparent outline-none"
-                    placeholder="Search id, hostname, IP…"
-                    aria-label="Search instances"
+                    placeholder={t("search.placeholder")}
+                    aria-label={t("search.label")}
                     value={query}
                     onChange={(event) => setQuery(event.target.value)}
                   />
@@ -696,14 +790,14 @@ export default function App() {
                     type="submit"
                     className="btn btn-xs shrink-0"
                     disabled={instancesBusy}
-                    title="Search the whole fleet"
+                    title={t("search.submitTitle")}
                   >
                     {instancesBusy ? (
                       <span className="loading loading-spinner loading-xs" />
                     ) : (
                       <>
                         <Icon name="search" className="size-3" />
-                        Search
+                        {t("search.submit")}
                       </>
                     )}
                   </button>
@@ -711,22 +805,22 @@ export default function App() {
                     type="button"
                     className="btn btn-xs shrink-0"
                     onClick={clearSearch}
-                    title="Clear the search and return to the full list"
+                    title={t("search.resetTitle")}
                   >
                     <Icon name="close" className="size-3" />
-                    Reset
+                    {t("search.reset")}
                   </button>
                 </div>
 
                 <select
                   className="select select-bordered select-sm w-32 shrink-0"
-                  aria-label="Region"
+                  aria-label={t("region.label")}
                   value={regionChoice || region || ""}
                   onChange={(event) =>
                     setRegionChoice(event.target.value || null)
                   }
                 >
-                  <option value="">Auto</option>
+                  <option value="">{t("region.auto")}</option>
                   {regionOptions.map((option) => (
                     <option key={option} value={option}>
                       {option}
@@ -739,14 +833,14 @@ export default function App() {
                   className="btn btn-sm shrink-0"
                   onClick={() => setReloadNonce((nonce) => nonce + 1)}
                   disabled={instancesBusy}
-                  title="Reload the current list"
+                  title={t("bar.refreshTitle")}
                 >
                   {instancesBusy ? (
                     <span className="loading loading-spinner loading-xs" />
                   ) : (
                     <>
                       <Icon name="refresh" className="size-3.5" />
-                      Refresh
+                      {t("action.refresh")}
                     </>
                   )}
                 </button>
@@ -783,21 +877,21 @@ export default function App() {
                         <span className="loading loading-spinner loading-md" />
                         <span>
                           {activeQuery
-                            ? `Searching for “${activeQuery}”`
-                            : `Listing instances in ${region}`}
+                            ? t("list.searching", { q: activeQuery })
+                            : t("list.listingIn", { region })}
                         </span>
                       </div>
                     )}
 
                     {!instancesBusy && !activeQuery && items?.length === 0 && (
                       <p className="text-sm text-base-content/60">
-                        No SSM-managed instances in {region}.
+                        {t("list.emptyRegion", { region })}
                       </p>
                     )}
 
                     {!instancesBusy && activeQuery && items?.length === 0 && (
                       <p className="text-sm text-base-content/60">
-                        No instances match “{activeQuery}”.
+                        {t("list.emptyMatch", { q: activeQuery })}
                       </p>
                     )}
 
@@ -808,13 +902,17 @@ export default function App() {
                             <tr className="text-xs uppercase tracking-wide text-base-content/50">
                               <th
                                 className="font-medium"
-                                title="Hover a status chip to see its last ping time"
+                                title={t("table.nameTitle")}
                               >
-                                Name
+                                {t("table.name")}
                               </th>
-                              <th className="font-medium">Instance</th>
-                              <th className="font-medium">IP</th>
-                              <th className="font-medium">Platform</th>
+                              <th className="font-medium">
+                                {t("table.instance")}
+                              </th>
+                              <th className="font-medium">{t("table.ip")}</th>
+                              <th className="font-medium">
+                                {t("table.platform")}
+                              </th>
                               <th />
                             </tr>
                           </thead>
@@ -869,8 +967,9 @@ export default function App() {
                                       disabled={!canConnect}
                                       title={
                                         canConnect
-                                          ? "Open a shell on this instance"
-                                          : (check?.headline ?? "Not ready")
+                                          ? t("row.connectTitle")
+                                          : (check?.headline ??
+                                            t("row.notReady"))
                                       }
                                       onClick={() =>
                                         setSession({
@@ -883,7 +982,7 @@ export default function App() {
                                       }
                                     >
                                       <Icon name="terminal" className="size-3" />
-                                      Connect
+                                      {t("row.connect")}
                                     </button>
                                     <button
                                       type="button"
@@ -891,8 +990,9 @@ export default function App() {
                                       disabled={!canConnect}
                                       title={
                                         canConnect
-                                          ? "Open this session in your default terminal instead"
-                                          : (check?.headline ?? "Not ready")
+                                          ? t("row.terminalTitle")
+                                          : (check?.headline ??
+                                            t("row.notReady"))
                                       }
                                       onClick={() =>
                                         void askConnect(
@@ -906,7 +1006,7 @@ export default function App() {
                                         name="externalLink"
                                         className="size-3"
                                       />
-                                      Terminal
+                                      {t("row.terminal")}
                                     </button>
                                   </div>
                                 </td>
@@ -940,7 +1040,7 @@ export default function App() {
                           ) : (
                             <>
                               <Icon name="chevronDown" className="size-3.5" />
-                              {`Load more (${PAGE_SIZE} at a time)`}
+                              {t("list.loadMore", { n: PAGE_SIZE })}
                             </>
                           )}
                         </button>
@@ -949,9 +1049,12 @@ export default function App() {
 
                     {items && items.length > 0 && (
                       <p className="text-xs text-base-content/80">
-                        SSM-managed nodes only. Stopped, terminated and
-                        never-registered EC2 instances are not listed. Times
-                        shown in <span className="font-mono">{TIMEZONE}</span>.
+                        {t("list.footnote")}{" "}
+                        {withNodes(t("list.footnoteTz", { tz: MARK }), [
+                          <span key="tz" className="font-mono">
+                            {TIMEZONE}
+                          </span>,
+                        ])}
                       </p>
                     )}
                 </>
@@ -975,22 +1078,20 @@ export default function App() {
               <div
                 role="dialog"
                 aria-modal="true"
-                aria-label="Connect in your default terminal"
+                aria-label={t("dialog.connectAria")}
                 className="relative w-full max-w-md rounded-box border border-base-300/60 bg-base-100 p-5 shadow-xl"
               >
                 <h3 className="text-base font-semibold">
-                  Connect in your default terminal?
+                  {t("dialog.connectTitle")}
                 </h3>
                 <p className="mt-2 text-sm text-base-content/70">
-                  This starts the terminal application your operating system has
-                  set as default, and runs:
+                  {t("dialog.connectLead")}
                 </p>
                 <pre className="mt-2 overflow-x-auto rounded-box bg-base-200 p-3 text-left font-mono text-sm">
                   {pendingConnect.command}
                 </pre>
                 <p className="mt-2 text-xs text-base-content/60">
-                  The session runs outside this app. Closing the terminal ends
-                  it.
+                  {t("dialog.connectOutside")}
                 </p>
 
                 {connectError && (
@@ -1009,7 +1110,7 @@ export default function App() {
                     onClick={() => setPendingConnect(null)}
                     disabled={connectBusy}
                   >
-                    Cancel
+                    {t("action.cancel")}
                   </button>
                   <button
                     type="button"
@@ -1022,7 +1123,7 @@ export default function App() {
                     ) : (
                       <Icon name="externalLink" className="size-4" />
                     )}
-                    Open terminal
+                    {t("dialog.openTerminal")}
                   </button>
                 </div>
               </div>
@@ -1060,7 +1161,7 @@ export default function App() {
               {session.tags.length > 0 && (
                 <div className="mt-1 flex flex-wrap items-center gap-1">
                   <span className="mr-1 text-xs text-base-content/60">
-                    Tags
+                    {t("tags.label")}
                   </span>
                   {session.tags.map((tag) =>
                     isNameTag(tag) && tag.value ? (
@@ -1068,7 +1169,7 @@ export default function App() {
                         key={tag.key}
                         className="badge badge-outline badge-xs whitespace-nowrap font-mono font-semibold"
                       >
-                        Instance Name: {tag.value}
+                        {t("session.instanceName", { value: tag.value })}
                       </span>
                     ) : isNameTag(tag) ? null : (
                       <span
@@ -1088,7 +1189,7 @@ export default function App() {
               onClick={() => setSession(null)}
             >
               <Icon name="close" className="size-3.5" />
-              Close
+              {t("action.close")}
             </button>
           </div>
           <div className="min-h-0 flex-1 p-2">
@@ -1111,9 +1212,11 @@ export default function App() {
         <div className="pane-overlay fixed inset-0 z-50 flex flex-col bg-base-100">
           <div className="navbar border-b border-base-300/60 bg-base-200 px-4">
             <div className="flex-1">
-              <h2 className="text-sm font-semibold">Sign in to {signIn}</h2>
+              <h2 className="text-sm font-semibold">
+                {t("signin.title", { name: signIn })}
+              </h2>
               <p className="text-xs text-base-content/60">
-                The command runs here; when it finishes, close this pane.
+                {t("signin.lead")}
               </p>
             </div>
             <button
@@ -1125,7 +1228,7 @@ export default function App() {
               }}
             >
               <Icon name="close" className="size-3.5" />
-              Done
+              {t("action.done")}
             </button>
           </div>
           <div className="min-h-0 flex-1 p-2">
@@ -1197,6 +1300,7 @@ function TagList({
   tags: InstanceTag[];
   onTagClick: (tag: string) => void;
 }) {
+  const t = useT();
   // Grey and borderless so a page of tags does not shout; hover lifts the
   // weight to signal that a tag is a filter you can apply. Badges are sized to
   // their text — no max width, no ellipsis — and stay single-line so every tag
@@ -1207,7 +1311,9 @@ function TagList({
 
   return (
     <div className="flex flex-wrap items-center gap-1">
-      <span className="mr-1 text-xs text-base-content/60">Tags</span>
+      <span className="mr-1 text-xs text-base-content/60">
+        {t("tags.label")}
+      </span>
       {tags.length === 0 && <span className="text-base-content/60">—</span>}
       {tags.slice(0, 3).map((tag) => {
         const label = formatTag(tag);
@@ -1216,7 +1322,7 @@ function TagList({
             key={tag.key}
             type="button"
             className={tagClass}
-            title={`Filter by ${label}`}
+            title={t("tag.filter", { label })}
             onClick={() => onTagClick(label)}
           >
             {label}
@@ -1242,11 +1348,18 @@ function StatusBadge({
   status: string | null;
   lastPing: string | null;
 }) {
+  const { t, lang } = useI18n();
   const online = status === "Online";
   const lost = status === "ConnectionLost";
+  // `Online` / `ConnectionLost` are AWS's own values: shown as they come,
+  // with the translated word only standing in when SSM reports nothing.
+  const shown = status ?? t("status.unknown");
   const title = lastPing
-    ? `${status ?? "unknown"} · last ping ${formatTimestamp(lastPing)}`
-    : `${status ?? "unknown"} · no ping recorded`;
+    ? t("status.lastPing", {
+        status: shown,
+        ts: formatTimestamp(lastPing, lang),
+      })
+    : t("status.noPing", { status: shown });
 
   // The same language as the login page's install status: a checkbox and
   // words, nothing wrapped around them. Checked reads Online, the empty box
@@ -1266,7 +1379,7 @@ function StatusBadge({
               : "text-base-content/55"
         }`}
       />
-      {status ?? "unknown"}
+      {shown}
     </span>
   );
 }

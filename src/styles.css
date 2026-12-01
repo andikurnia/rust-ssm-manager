@@ -819,3 +819,24 @@ body {
     animation-duration: 800ms !important;
   }
 }
+
+/* The Display switch: the new skin wipes out from the button pressed, the
+   old one holding still beneath. Reached only when JS starts a View
+   Transition; reduced-motion visitors — and webviews without the API —
+   swap instantly instead. */
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-old(root) {
+    animation: none;
+  }
+
+  ::view-transition-new(root) {
+    clip-path: circle(0 at var(--theme-x, 50%) var(--theme-y, 50%));
+    animation: theme-reveal 0.5s cubic-bezier(0.2, 0, 0, 1) forwards;
+  }
+
+  @keyframes theme-reveal {
+    to {
+      clip-path: circle(150% at var(--theme-x, 50%) var(--theme-y, 50%));
+    }
+  }
+}

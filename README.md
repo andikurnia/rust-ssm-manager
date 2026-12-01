@@ -355,3 +355,12 @@ scripts/set-version.mjs  stamps a release tag into every manifest
 flatpak/                 Flatpak manifest, desktop entry, metainfo
 .github/workflows/       tests.yml (main) and release.yml (tags)
 ```
+
+## Support
+
+SSM Manager is free and open source. If it saves you a terminal tab, you can
+support its development through PayPal.
+
+<a href="https://paypal.me/andikurnia">
+  <img src="docs/assets/paypal-donate.png" alt="Donate with PayPal" height="47" />
+</a>

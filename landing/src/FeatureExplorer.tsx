@@ -1,14 +1,20 @@
 import { useState, type CSSProperties } from "react";
 
+import { useT } from "./i18n";
+import type { MsgKey } from "./locales/en";
+
 type Shot = "main" | "login";
 
 type Feature = {
   id: string;
-  title: string;
-  body: string;
+  /** Dictionary keys: the copy lives in `locales/`, not here. */
+  title: MsgKey;
+  body: MsgKey;
   shot: Shot;
   /** Highlight frame over the screenshot, in percent: left, top, width, height. */
   box: [number, number, number, number];
+  /** Extra furniture this feature's detail renders on its own. */
+  demo?: "skins";
 };
 
 const SHOTS: Record<Shot, { src: string; w: number; h: number }> = {
@@ -21,80 +27,81 @@ const SHOTS: Record<Shot, { src: string; w: number; h: number }> = {
 const FEATURES: Feature[] = [
   {
     id: "readiness",
-    title: "Profile readiness",
+    title: "feature.readiness.title",
     shot: "main",
     box: [0.8, 22.5, 13.3, 8.1],
-    body: "Every profile is checked before anything loads. Cached, expired, or refreshable SSO and aws login tokens are read straight from your AWS CLI cache, and the rail reports the verdict with the exact expiry time.",
+    body: "feature.readiness.body",
   },
   {
     id: "profiles",
-    title: "Profile switcher",
+    title: "feature.profiles.title",
     shot: "main",
     box: [0.8, 8.7, 13.3, 12.6],
-    body: "Swap profiles without leaving the window. The disclosure under the rail holds the role ARN, start URL, session name, and the file each profile is defined in.",
+    body: "feature.profiles.body",
   },
   {
     id: "search",
-    title: "Search the whole fleet",
+    title: "feature.search.title",
     shot: "main",
     box: [25.8, 1, 58.6, 4.2],
-    body: "Search runs against the whole fleet, not the loaded page: ids, hostnames, and private IPs all match. Reset drops you back to the full list.",
+    body: "feature.search.body",
   },
   {
     id: "tags",
-    title: "Tag filtering",
+    title: "feature.tags.title",
     shot: "main",
     box: [33.3, 15.3, 27.9, 4.3],
-    body: "Tags double as filters. One click on env=staging turns that tag into the search query for the whole fleet.",
+    body: "feature.tags.body",
   },
   {
     id: "status",
-    title: "Status and last ping",
+    title: "feature.status.title",
     shot: "main",
     box: [14.8, 11.4, 18.9, 29.9],
-    body: "Every row opens with a checkbox status and carries its last ping time on hover, so a dead node is visible before you open a shell that cannot connect.",
+    body: "feature.status.body",
   },
   {
     id: "connect",
-    title: "Connect or hand off",
+    title: "feature.connect.title",
     shot: "main",
     box: [81.3, 13.3, 11.2, 4.4],
-    body: "Connect opens a terminal inside the window. Terminal hands the session to your default terminal app after showing the exact command it will run.",
+    body: "feature.connect.body",
   },
   {
     id: "sticky",
-    title: "Sticky list header",
+    title: "feature.sticky.title",
     shot: "main",
     box: [14.8, 7.6, 85.2, 4.6],
-    body: "The column header pins directly under the toolbar while the list scrolls, so status and platform never leave the screen.",
+    body: "feature.sticky.body",
   },
   {
     id: "themes",
-    title: "Two skins",
+    title: "feature.themes.title",
     shot: "main",
     box: [0.8, 92.5, 13.3, 6.5],
-    body: "Graphite dark by default, warm paper light when you prefer it. The choice is stored and restored the next time the app opens.",
+    demo: "skins",
+    body: "feature.themes.body",
   },
   {
     id: "signin",
-    title: "Sign-in in the app",
+    title: "feature.signin.title",
     shot: "login",
     box: [42.3, 3.8, 38.7, 17.9],
-    body: "Press Sign in and the aws sso login command runs in a visible terminal pane. When it exits, the profile re-checks itself and the list loads.",
+    body: "feature.signin.body",
   },
   {
     id: "distro",
-    title: "Distro-aware setup",
+    title: "feature.distro.title",
     shot: "login",
     box: [42.3, 31.1, 38.7, 12.4],
-    body: "The login view reads /etc/os-release: Ubuntu gets the .deb command, Amazon Linux the .rpm, and two checkboxes report which tool is still missing.",
+    body: "feature.distro.body",
   },
   {
     id: "install",
-    title: "Install steps on demand",
+    title: "feature.install.title",
     shot: "login",
     box: [42.3, 43.5, 38.7, 25.2],
-    body: "With both tools installed the instructions stay collapsed. The moment one goes missing, they open themselves with the command to run.",
+    body: "feature.install.body",
   },
 ];
 
@@ -135,7 +142,44 @@ function zoomFor(
   };
 }
 
+/** The two skins side by side: the rail's own furniture — mark, session
+ *  line, Display switcher — rendered in graphite and in paper, so the pair
+ *  reads even though the app ships no light-mode screenshot. Decorative:
+ *  the body copy above says everything these chips show. */
+function SkinsDemo() {
+  const t = useT();
+
+  return (
+    <div className="skins-demo" aria-hidden="true">
+      {(["dark", "light"] as const).map((skin) => (
+        <div key={skin} className={`skin-chip skin-${skin}`}>
+          <div className="chip-head">
+            <span className="chip-mark">&gt;</span>
+            <strong>SSM Manager</strong>
+          </div>
+          <p className="chip-status">
+            <span className="chip-dot" />
+            {t("skins.sso")}
+          </p>
+          <div className="chip-display">
+            <span>{t("skins.display")}</span>
+            <div className="chip-toggle">
+              <span className={skin === "dark" ? "on" : ""}>
+                {t("skins.dark")}
+              </span>
+              <span className={skin === "light" ? "on" : ""}>
+                {t("skins.light")}
+              </span>
+            </div>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export default function FeatureExplorer() {
+  const t = useT();
   const [activeId, setActiveId] = useState(FEATURES[0].id);
   const active = FEATURES.find((feature) => feature.id === activeId) ?? FEATURES[0];
   const shot = SHOTS[active.shot];
@@ -154,7 +198,7 @@ export default function FeatureExplorer() {
             onClick={() => setActiveId(feature.id)}
           >
             <span className="explorer-num">{String(index + 1).padStart(2, "0")}</span>
-            <span>{feature.title}</span>
+            <span>{t(feature.title)}</span>
           </button>
         ))}
       </div>
@@ -163,8 +207,9 @@ export default function FeatureExplorer() {
         {/* Keyed so the copy re-enters per feature while the shot below stays
             mounted and animates its pan-and-zoom instead. */}
         <div className="rise" key={active.id}>
-          <h3>{active.title}</h3>
-          <p className="detail-body">{active.body}</p>
+          <h3>{t(active.title)}</h3>
+          <p className="detail-body">{t(active.body)}</p>
+          {active.demo === "skins" && <SkinsDemo />}
         </div>
 
         <figure className="m-0 overflow-hidden rounded-box border border-base-300">
@@ -189,7 +234,7 @@ export default function FeatureExplorer() {
                   loading="lazy"
                   alt={
                     active.shot === "main"
-                      ? `SSM Manager: ${active.title} framed in the main window`
+                      ? t("features.altMain", { title: t(active.title) })
                       : ""
                   }
                   aria-hidden={active.shot !== "main"}
@@ -202,7 +247,7 @@ export default function FeatureExplorer() {
                   loading="lazy"
                   alt={
                     active.shot === "login"
-                      ? `SSM Manager: ${active.title} framed in the login view`
+                      ? t("features.altLogin", { title: t(active.title) })
                       : ""
                   }
                   aria-hidden={active.shot !== "login"}
@@ -224,8 +269,7 @@ export default function FeatureExplorer() {
           </div>
         </figure>
         <p className="mt-3 text-[12.5px] text-base-content/70">
-          The amber frame marks where this lives in the app; the view zooms to
-          it without cropping the screenshot.
+          {t("features.caption")}
         </p>
       </div>
     </div>

@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 
-import { kindLabel, type Profile } from "../api";
+import { type Profile } from "../api";
+import { useI18n, type Lang } from "../i18n";
 
 /**
  * A `<details>` that can fade before closing: opening is instant, closing
@@ -76,22 +77,22 @@ export const ICONS = {
 
 export type IconName = keyof typeof ICONS;
 
-/** Formats an RFC3339 stamp in the computer's own timezone. */
-export function formatTimestamp(iso: string): string {
+/** Formats an RFC3339 stamp in the language's own date conventions. */
+export function formatTimestamp(iso: string, lang: Lang): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
 
-  return new Intl.DateTimeFormat(undefined, {
+  return new Intl.DateTimeFormat(lang === "ja" ? "ja-JP" : "en-US", {
     dateStyle: "short",
     timeStyle: "medium",
   }).format(date);
 }
 
 /** Rust embeds UTC stamps in its note text; rewrite them to local time. */
-export function localizeNotes(text: string): string {
+export function localizeNotes(text: string, lang: Lang): string {
   return text.replace(
     /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z/g,
-    (stamp) => formatTimestamp(stamp),
+    (stamp) => formatTimestamp(stamp, lang),
   );
 }
 
@@ -129,6 +130,7 @@ export function ProfileMenu({
   selected: string | null;
   onSelect: (name: string) => void;
 }) {
+  const { t } = useI18n();
   const active = profiles?.find((p) => p.name === selected) ?? null;
 
   return (
@@ -139,12 +141,12 @@ export function ProfileMenu({
         className="btn btn-sm gap-1.5"
         title={
           active
-            ? `${active.name} (${kindLabel[active.kind]})`
-            : "No profile selected"
+            ? `${active.name} (${t(`kind.${active.kind}`)})`
+            : t("menu.noProfileSelected")
         }
       >
         <span className="max-w-[9rem] truncate font-mono">
-          {active ? active.name : "No profile"}
+          {active ? active.name : t("menu.noProfile")}
         </span>
         <Icon name="chevronDown" className="size-3 opacity-60" />
       </div>
@@ -152,7 +154,7 @@ export function ProfileMenu({
         tabIndex={0}
         className="menu dropdown-content z-50 mt-2 w-48 rounded-box bg-base-200 p-2 shadow-lg"
       >
-        <li className="menu-title">Profiles</li>
+        <li className="menu-title">{t("menu.profiles")}</li>
         {profiles?.map((p) => (
           <li key={p.name}>
             <button
@@ -162,7 +164,7 @@ export function ProfileMenu({
             >
               <span className="truncate font-mono">{p.name}</span>
               <span className="badge badge-ghost badge-xs ml-auto">
-                {kindLabel[p.kind]}
+                {t(`kind.${p.kind}`)}
               </span>
             </button>
           </li>
@@ -171,14 +173,14 @@ export function ProfileMenu({
           <li>
             <span className="flex items-center gap-2 text-xs text-base-content/60">
               <span className="loading loading-spinner loading-xs" />
-              Loading profiles…
+              {t("menu.loading")}
             </span>
           </li>
         )}
         {profiles?.length === 0 && (
           <li>
             <span className="text-xs text-base-content/60">
-              No profiles found
+              {t("menu.noneFound")}
             </span>
           </li>
         )}

@@ -74,21 +74,13 @@ export type InstancePage = {
   next_cursor: string | null;
 };
 
-export const kindLabel: Record<ProfileKind, string> = {
-  login: "aws login",
-  static: "access keys",
-  sso: "SSO",
-  "sso-session": "SSO session",
-  "assume-role": "assume role",
-  incomplete: "incomplete",
-};
-
 export const getAwsEnv = () => invoke<AwsEnv>("aws_env");
 
 export const listProfiles = () => invoke<Profile[]>("list_profiles");
 
-export const checkProfile = (name: string) =>
-  invoke<ProfileCheck>("check_profile", { name });
+/** `lang` rides along so the readiness prose comes back already localized. */
+export const checkProfile = (name: string, lang: string) =>
+  invoke<ProfileCheck>("check_profile", { name, lang });
 
 /** Deletes the profile's cached session tokens — the effect of
  *  `aws sso logout` — resolving to how many cache files were removed. */
