@@ -104,6 +104,9 @@ header {
   border: 1px solid var(--line);
   border-radius: 4px;
   padding: 6px 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .bar a.ghost:hover {
@@ -189,6 +192,40 @@ header {
 }
 
 .btn:active {
+  transform: translateY(0) scale(0.98);
+}
+
+/* The official GitHub mark, sized to sit beside button labels. */
+.gh {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+
+/* PayPal's standard Donate button, used at its native 147x47 so the
+   bitmap stays crisp. */
+.paybtn {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 4px;
+  transition:
+    transform 0.15s ease,
+    opacity 0.15s ease;
+}
+
+.paybtn img {
+  display: block;
+  height: 47px;
+  width: auto;
+}
+
+.paybtn:hover {
+  transform: translateY(-1px);
+  opacity: 0.92;
+  text-decoration: none;
+}
+
+.paybtn:active {
   transform: translateY(0) scale(0.98);
 }
 
@@ -530,6 +567,16 @@ footer {
 .foot img {
   width: 20px;
   height: 20px;
+}
+
+.foot a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.foot a:hover {
+  color: var(--amber);
 }
 
 /* reveals and the hero entrance exist only when motion is welcome; the

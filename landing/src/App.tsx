@@ -4,6 +4,9 @@ import { Player, type PlayerRef } from "@remotion/player";
 import LogoScene from "./LogoScene";
 import Showcase from "./Showcase";
 import FeatureExplorer from "./FeatureExplorer";
+import { GitHubIcon } from "./icons";
+
+const PAYPAL_BUTTON = "./assets/btn_donateCC_LG.gif";
 
 const COMMAND = [
   "git clone https://github.com/andikurnia/rust-ssm-manager.git",
@@ -114,6 +117,7 @@ export default function App() {
             target="_blank"
             rel="noopener"
           >
+            <GitHubIcon />
             GitHub
           </a>
         </div>
@@ -141,23 +145,21 @@ export default function App() {
                 target="_blank"
                 rel="noopener"
               >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M15 3h6v6" />
-                  <path d="M10 14 21 3" />
-                  <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-                </svg>
+                <GitHubIcon />
                 View on GitHub
               </a>
               <a
-                className="btn"
+                className="paybtn"
                 href="https://paypal.me/andikurnia"
                 target="_blank"
                 rel="noopener"
               >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z" />
-                </svg>
-                Donate
+                <img
+                  src={PAYPAL_BUTTON}
+                  alt="Donate with PayPal"
+                  width="147"
+                  height="47"
+                />
               </a>
             </div>
           </div>
@@ -261,15 +263,17 @@ export default function App() {
             tab, you can support its development through PayPal.
           </p>
           <a
-            className="btn primary donate"
+            className="paybtn"
             href="https://paypal.me/andikurnia"
             target="_blank"
             rel="noopener"
           >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z" />
-            </svg>
-            Donate via PayPal
+            <img
+              src={PAYPAL_BUTTON}
+              alt="Donate with PayPal"
+              width="147"
+              height="47"
+            />
           </a>
         </section>
       </main>
@@ -284,6 +288,7 @@ export default function App() {
             target="_blank"
             rel="noopener"
           >
+            <GitHubIcon />
             andikurnia/rust-ssm-manager
           </a>
         </div>
