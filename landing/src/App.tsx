@@ -6,7 +6,7 @@ import Showcase from "./Showcase";
 import FeatureExplorer from "./FeatureExplorer";
 import { GitHubIcon } from "./icons";
 
-const PAYPAL_BUTTON = "./assets/btn_donateCC_LG.gif";
+const PAYPAL_BUTTON = "./assets/paypal-donate.png";
 
 const COMMAND = [
   "git clone https://github.com/andikurnia/rust-ssm-manager.git",
@@ -157,8 +157,8 @@ export default function App() {
                 <img
                   src={PAYPAL_BUTTON}
                   alt="Donate with PayPal"
-                  width="147"
-                  height="47"
+                  width="646"
+                  height="250"
                 />
               </a>
             </div>
@@ -271,8 +271,8 @@ export default function App() {
             <img
               src={PAYPAL_BUTTON}
               alt="Donate with PayPal"
-              width="147"
-              height="47"
+              width="646"
+              height="250"
             />
           </a>
         </section>
