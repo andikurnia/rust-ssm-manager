@@ -194,6 +194,9 @@ export default function App() {
         <section className="hero">
           <div>
             <h1 className="rise" style={{ animationDelay: "0ms" }}>
+              <span className="prompt-caret" aria-hidden="true">
+                &gt;
+              </span>
               SSM Manager
             </h1>
             <p className="tagline rise" style={{ animationDelay: "70ms" }}>
