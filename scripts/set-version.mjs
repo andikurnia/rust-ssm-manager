@@ -51,15 +51,15 @@ const writeJson = (path, value) =>
 {
   const path = join(root, "src-tauri/Cargo.toml");
   const text = readFileSync(path, "utf8");
-  const updated = text.replace(
-    /(\[package\][\s\S]*?^version\s*=\s*)"[^"]*"/m,
-    `$1"${version}"`,
-  );
-  if (updated === text) {
+  const re = /(\[package\][\s\S]*?^version\s*=\s*)"[^"]*"/m;
+  // Test the pattern rather than the output: stamping a version that is
+  // already current is a no-op, and comparing strings would mistake that
+  // for a failed match.
+  if (!re.test(text)) {
     console.error("could not find the [package] version in Cargo.toml");
     process.exit(1);
   }
-  writeFileSync(path, updated);
+  writeFileSync(path, text.replace(re, `$1"${version}"`));
 }
 
 // src-tauri/Cargo.lock — keep the lock entry in step so `--locked` builds
@@ -67,15 +67,12 @@ const writeJson = (path, value) =>
 {
   const path = join(root, "src-tauri/Cargo.lock");
   const text = readFileSync(path, "utf8");
-  const updated = text.replace(
-    /(\[\[package\]\]\nname = "ssm-manager"\nversion = )"[^"]*"/,
-    `$1"${version}"`,
-  );
-  if (updated === text) {
+  const re = /(\[\[package\]\]\nname = "ssm-manager"\nversion = )"[^"]*"/;
+  if (!re.test(text)) {
     console.error('could not find the "ssm-manager" entry in Cargo.lock');
     process.exit(1);
   }
-  writeFileSync(path, updated);
+  writeFileSync(path, text.replace(re, `$1"${version}"`));
 }
 
 console.log(`stamped version ${version} into package.json, tauri.conf.json, Cargo.toml, Cargo.lock`);
