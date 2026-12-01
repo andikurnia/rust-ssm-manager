@@ -496,6 +496,82 @@ pub fn check(name: &str) -> Result<ProfileCheck, String> {
     })
 }
 
+/// Deletes the cached session tokens behind this profile — the same effect as
+/// `aws sso logout`, or signing out of `aws login`.
+///
+/// Returns how many cache files were removed. SSO tokens are shared by every
+/// profile using the same start URL, so logging one out signs those out too,
+/// exactly as the CLI would. Static keys and broken chains have no cached
+/// session; they resolve to `Ok(0)` without touching anything.
+pub fn logout(name: &str) -> Result<usize, String> {
+    let profiles = build_profiles(&load_files());
+    let profile = profiles
+        .iter()
+        .find(|p| p.name == name)
+        .ok_or_else(|| format!("profile '{name}' not found"))?;
+
+    match profile.kind {
+        ProfileKind::Login => {
+            let Some(session_arn) = profile.login_session.as_deref() else {
+                return Ok(0);
+            };
+            Ok(delete_cached_files(
+                aws_dir().join("login").join("cache"),
+                |value| {
+                    value
+                        .get("idToken")
+                        .and_then(Value::as_str)
+                        .and_then(jwt_claims)
+                        .is_some_and(|claims| {
+                            claims.get("session_arn").and_then(Value::as_str) == Some(session_arn)
+                        })
+                },
+            ))
+        }
+        ProfileKind::Sso | ProfileKind::SsoSession => {
+            let Some(start_url) = profile
+                .sso_start_url
+                .as_deref()
+                .filter(|url| !url.is_empty())
+            else {
+                return Ok(0);
+            };
+            Ok(delete_cached_files(
+                aws_dir().join("sso").join("cache"),
+                |value| value.get("startUrl").and_then(Value::as_str) == Some(start_url),
+            ))
+        }
+        ProfileKind::Static | ProfileKind::AssumeRole | ProfileKind::Incomplete => Ok(0),
+    }
+}
+
+/// Removes every `.json` in `dir` whose parsed contents satisfy `matches` and
+/// returns how many files were deleted. Client registration files carry no
+/// `startUrl` and other profiles' tokens never match, so both are left alone.
+fn delete_cached_files(dir: PathBuf, matches: impl Fn(&Value) -> bool) -> usize {
+    let Ok(reader) = fs::read_dir(dir) else {
+        return 0;
+    };
+
+    let mut deleted = 0;
+    for entry in reader.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|e| e.to_str()) != Some("json") {
+            continue;
+        }
+        let Ok(text) = fs::read_to_string(&path) else {
+            continue;
+        };
+        let Ok(value) = serde_json::from_str::<Value>(&text) else {
+            continue;
+        };
+        if matches(&value) && fs::remove_file(&path).is_ok() {
+            deleted += 1;
+        }
+    }
+    deleted
+}
+
 /// The CLI command that fixes this profile, when it is safe to hand to a shell.
 ///
 /// `None` when the fix is editing a config file, or when the profile name
@@ -566,7 +642,7 @@ fn sign_in_steps(profile: &Profile) -> Vec<String> {
 
         ProfileKind::Login => vec![
             "Install AWS CLI v2 if `aws --version` does not report it.".to_string(),
-            format!("Run `aws login --profile {name}` — it opens a browser to sign in."),
+            format!("Run `aws login --profile {name}`; it opens a browser to sign in."),
             "Come back here and press Refresh.".to_string(),
         ],
 
@@ -794,6 +870,31 @@ sso_region = eu-west-1
         assert_eq!(config_profile_name("plugins"), None);
         assert_eq!(config_profile_name("profile dev"), Some("dev"));
         assert_eq!(config_profile_name("default"), Some("default"));
+    }
+
+    #[test]
+    fn deletes_only_matching_cache_files() {
+        let dir = std::env::temp_dir().join(format!("ssm-manager-logout-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+
+        let matching = dir.join("session.json");
+        let foreign = dir.join("other.json");
+        let junk = dir.join("registration.txt");
+        fs::write(&matching, r#"{"startUrl":"https://corp.awsapps.com/start"}"#).unwrap();
+        fs::write(&foreign, r#"{"startUrl":"https://elsewhere.awsapps.com/start"}"#).unwrap();
+        fs::write(&junk, "{}").unwrap();
+
+        let deleted = delete_cached_files(dir.clone(), |value| {
+            value.get("startUrl").and_then(Value::as_str) == Some("https://corp.awsapps.com/start")
+        });
+
+        assert_eq!(deleted, 1);
+        assert!(!matching.exists());
+        assert!(foreign.exists());
+        assert!(junk.exists());
+
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

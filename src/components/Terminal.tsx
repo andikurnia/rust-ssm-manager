@@ -15,6 +15,8 @@ type SessionProps = {
   target: string;
   /** Called when the session ends by itself so the caller can react. */
   onEnded: () => void;
+  /** Called when the launch failed, so auth failures can redirect the app. */
+  onAuthError?: (message: string) => void;
 };
 
 type SignInProps = {
@@ -22,6 +24,8 @@ type SignInProps = {
   profile: string;
   /** Called when the command exits so the caller can re-check credentials. */
   onEnded: () => void;
+  /** Called when the launch failed, so auth failures can redirect the app. */
+  onAuthError?: (message: string) => void;
 };
 
 type Props = SessionProps | SignInProps;
@@ -40,6 +44,11 @@ export default function Terminal(props: Props) {
   // Held in a ref so a re-render does not tear down and reopen the session.
   const endedRef = useRef(onEnded);
   endedRef.current = onEnded;
+
+  // Same reasoning as endedRef: the effect must not restart when the caller
+  // hands over a new callback identity.
+  const authErrorRef = useRef(props.onAuthError);
+  authErrorRef.current = props.onAuthError;
 
   useEffect(() => {
     const host = hostRef.current;
@@ -95,6 +104,7 @@ export default function Terminal(props: Props) {
         // Clear the overlay so the error below is the only thing reported.
         setConnecting(false);
         term.writeln(`\r\n\x1b[31m${String(cause)}\x1b[0m\r\n`);
+        authErrorRef.current?.(String(cause));
       });
 
     const unlisten = listen<string>("ssm-session-ended", (event) => {

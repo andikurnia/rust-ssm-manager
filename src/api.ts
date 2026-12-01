@@ -90,6 +90,38 @@ export const listProfiles = () => invoke<Profile[]>("list_profiles");
 export const checkProfile = (name: string) =>
   invoke<ProfileCheck>("check_profile", { name });
 
+/** Deletes the profile's cached session tokens — the effect of
+ *  `aws sso logout` — resolving to how many cache files were removed. */
+export const logoutProfile = (name: string) =>
+  invoke<number>("logout_profile", { name });
+
+/** A tool found (or not) on this machine, with its version when it reports one. */
+export type Tool = {
+  installed: boolean;
+  version: string | null;
+};
+
+export type DependencyInfo = {
+  /** `std::env::consts::OS`: "linux" | "macos" | "windows" | … */
+  os: string;
+  /** `std::env::consts::ARCH`, e.g. "x86_64". */
+  arch: string;
+  /** Distribution id from /etc/os-release ("ubuntu", "amzn", …), else null. */
+  distro_id: string | null;
+  /** `ID_LIKE` from /etc/os-release ("debian", "rhel fedora", …), else null. */
+  distro_like: string | null;
+  /** Human label, e.g. "Ubuntu 24.04.1 LTS". */
+  distro_pretty: string | null;
+  aws_cli: Tool;
+  ssm_plugin: Tool;
+};
+
+/** Installed tools plus OS/arch, so the login view can offer install links. */
+export const dependencyInfo = () => invoke<DependencyInfo>("dependency_info");
+
+/** Opens one of the AWS docs/download URLs in the system browser. */
+export const openUrl = (url: string) => invoke<void>("open_url", { url });
+
 /** Resolved in Rust so the UI and the API calls cannot disagree on region. */
 export const effectiveRegion = (profile: string | null, selected: string | null) =>
   invoke<string>("effective_region", { profile, selected });
@@ -151,3 +183,18 @@ export const ptyResize = (sessionId: string, cols: number, rows: number) =>
 
 export const ptyKill = (sessionId: string) =>
   invoke<void>("pty_kill", { sessionId });
+
+/**
+ * True when a failed call means the credentials stopped working rather than
+ * the request being wrong — expired SSO or `aws login` tokens, bad static
+ * keys, a broken assume-role chain. Matches the strings `client::explain()`
+ * in Rust produces plus the raw AWS SDK codes it quotes.
+ *
+ * Call sites use this to re-run `check_profile`, which flips the app to the
+ * login page when the session is really gone.
+ */
+export function isAuthError(message: string): boolean {
+  return /expiredtoken|invalidclienttokenid|signaturedoesnotmatch|unrecognizedclientexception|invalidsignatureexception|refresh token has expired|not usable|unable to locate credentials|security token|unauthenticated|credentials.*not (?:found|valid)/i.test(
+    message,
+  );
+}

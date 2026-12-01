@@ -20,6 +20,28 @@ fn check_profile(name: String) -> Result<ProfileCheck, String> {
     aws::check(&name)
 }
 
+/// Deletes the profile's cached session tokens so the app can log out the
+/// same way `aws sso logout` does.
+#[tauri::command]
+fn logout_profile(name: String) -> Result<usize, String> {
+    aws::logout(&name)
+}
+
+/// Installed tools plus this machine's OS/arch, for the login view's
+/// dependency card. `async` so running `aws --version` never blocks the
+/// webview's thread.
+#[tauri::command(async)]
+fn dependency_info() -> aws::deps::DependencyInfo {
+    aws::deps::info()
+}
+
+/// Opens one of the AWS download/docs links in the default browser. The
+/// allowlist lives in `launch`, so this cannot open arbitrary URLs.
+#[tauri::command(async)]
+fn open_url(url: String) -> Result<(), String> {
+    launch::open_url(&url)
+}
+
 /// Region precedence lives in Rust so the UI and the API calls cannot disagree.
 fn region_for(profile: Option<&str>, selected: Option<&str>) -> String {
     let profile_region = profile.and_then(aws::profiles::region_of);
@@ -89,6 +111,9 @@ pub fn run() {
             aws_env,
             list_profiles,
             check_profile,
+            logout_profile,
+            dependency_info,
+            open_url,
             effective_region,
             list_instances,
             search_instances,

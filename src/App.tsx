@@ -11,9 +11,11 @@ import {
   connectCommand,
   effectiveRegion,
   getAwsEnv,
+  isAuthError,
   kindLabel,
   listInstances,
   listProfiles,
+  logoutProfile,
   openConnectTerminal,
   searchInstances,
   type AwsEnv,
@@ -22,6 +24,14 @@ import {
   type ProfileCheck,
   type SsmInstance,
 } from "./api";
+import {
+  Icon,
+  ProfileMenu,
+  formatTimestamp,
+  localizeNotes,
+  useDisclosure,
+} from "./components/Chrome";
+import LoginPage from "./components/LoginPage";
 import Terminal from "./components/Terminal";
 
 /** Regions offered in the picker; the profile's own region is always added. */
@@ -35,7 +45,17 @@ const COMMON_REGIONS = [
   "us-west-2",
 ];
 
-type ActiveSession = { target: string; label: string };
+type ActiveSession = {
+  target: string;
+  label: string;
+  /** Shown in the terminal header; the Name tag renders as "Instance Name". */
+  tags: InstanceTag[];
+};
+
+/** The two skins of the console theme; see styles.css `@plugin daisyui/theme`. */
+type ThemeName = "console" | "console-light";
+
+const THEME_KEY = "ssm-theme";
 
 /** Instances fetched per Load more click; also the API's maximum page size. */
 const PAGE_SIZE = 50;
@@ -44,71 +64,8 @@ const PAGE_SIZE = 50;
 const TIMEZONE =
   Intl.DateTimeFormat().resolvedOptions().timeZone ?? "local time";
 
-const ICONS = {
-  refresh: ["M21 12a9 9 0 1 1-2.64-6.36L21 8", "M21 3v5h-5"],
-  search: ["M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16z", "m21 21-4.3-4.3"],
-  close: ["M18 6 6 18", "M6 6l12 12"],
-  chevronDown: ["m6 9 6 6 6-6"],
-  terminal: ["M4 17l6-6-6-6", "M12 19h8"],
-  checkCircle: ["M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0", "m9 12 2 2 4-4"],
-  alertTriangle: [
-    "m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3",
-    "M12 9v4",
-    "M12 17h.01",
-  ],
-  minusCircle: ["M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0", "M8 12h8"],
-  externalLink: [
-    "M15 3h6v6",
-    "M10 14 21 3",
-    "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6",
-  ],
-} as const;
-
-type IconName = keyof typeof ICONS;
-
-function Icon({
-  name,
-  className = "size-4",
-}: {
-  name: IconName;
-  className?: string;
-}) {
-  return (
-    <svg
-      className={className}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      {ICONS[name].map((d) => (
-        <path key={d} d={d} />
-      ))}
-    </svg>
-  );
-}
-
-/** Formats an RFC3339 stamp in the computer's own timezone. */
-function formatTimestamp(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-
-  return new Intl.DateTimeFormat(undefined, {
-    dateStyle: "short",
-    timeStyle: "medium",
-  }).format(date);
-}
-
-/** Rust embeds UTC stamps in its note text; rewrite them to local time. */
-function localizeNotes(text: string): string {
-  return text.replace(
-    /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z/g,
-    (stamp) => formatTimestamp(stamp),
-  );
-}
+/** setTimeout accepts at most a 32-bit delay; tokens can outlive it. */
+const MAX_TIMEOUT_MS = 2_147_483_647;
 
 export default function App() {
   const [env, setEnv] = useState<AwsEnv | null>(null);
@@ -116,6 +73,9 @@ export default function App() {
   const [selected, setSelected] = useState<string | null>(null);
   const [check, setCheck] = useState<ProfileCheck | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** Set when a call failed because the credentials stopped working; the SDK's
+   *  refusal outranks the cache and holds the gate closed until recovery. */
+  const [authFailed, setAuthFailed] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const [regionChoice, setRegionChoice] = useState<string | null>(null);
@@ -140,14 +100,28 @@ export default function App() {
   } | null>(null);
   const [connectBusy, setConnectBusy] = useState(false);
   const [connectError, setConnectError] = useState<string | null>(null);
+  const [logoutBusy, setLogoutBusy] = useState(false);
   /** Bumped to make the readiness check run again without changing profile. */
   const [checkNonce, setCheckNonce] = useState(0);
+  /** Which console skin is applied; mirrored to <html data-theme> below. */
+  const [theme, setTheme] = useState<ThemeName>(() => {
+    try {
+      const saved = window.localStorage.getItem(THEME_KEY);
+      if (saved === "console" || saved === "console-light") return saved;
+    } catch {
+      /* no storage, default stands */
+    }
+    return "console";
+  });
+  /** The rail disclosure: instant open, fading close (see useDisclosure). */
+  const details = useDisclosure();
 
   const profile = profiles?.find((p) => p.name === selected) ?? null;
 
   const load = useCallback(async () => {
     setBusy(true);
     setError(null);
+    setAuthFailed(null);
     try {
       const [nextEnv, nextProfiles] = await Promise.all([
         getAwsEnv(),
@@ -164,6 +138,9 @@ export default function App() {
       // above, so without this a sign-in done in the terminal would never be
       // noticed and the profile would stay "not ready" forever.
       setCheckNonce((nonce) => nonce + 1);
+      // …and re-fetch whatever the previous failure cleared, so a successful
+      // Refresh lands on a populated list rather than the old error.
+      setReloadNonce((nonce) => nonce + 1);
     } catch (cause) {
       setError(String(cause));
     } finally {
@@ -175,6 +152,48 @@ export default function App() {
     void load();
   }, [load]);
 
+  // The switcher writes the theme onto <html> so daisyUI's per-theme blocks
+  // take over, and remembers the choice across launches.
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      window.localStorage.setItem(THEME_KEY, theme);
+    } catch {
+      /* no storage, session keeps the choice */
+    }
+  }, [theme]);
+
+  /** Re-runs the readiness check for the current profile. */
+  const recheck = useCallback(
+    () => setCheckNonce((nonce) => nonce + 1),
+    [],
+  );
+
+  /**
+   * Routes a failed call that means "the credentials stopped working" to the
+   * login page. The SDK's refusal outranks the cache: `check()` can only see
+   * that a refresh token exists, not that AWS will still accept it, so a
+   * profile can claim `ready` while every call fails — only the failed call
+   * proves the session is gone.
+   */
+  const noteAuthFailure = useCallback(
+    (cause: unknown) => {
+      const message = String(cause);
+      if (!isAuthError(message)) return;
+      setAuthFailed(message);
+      recheck();
+    },
+    [recheck],
+  );
+
+  /** Closing the sign-in pane: a sign-in attempt has to forget the failure
+   *  that sent the user here, or a successful one could never open the gate. */
+  const finishSignIn = useCallback(() => {
+    setAuthFailed(null);
+    setReloadNonce((nonce) => nonce + 1);
+    recheck();
+  }, [recheck]);
+
   // Switching profile drops any region picked for the previous one, along with
   // the search text and any open session or sign-in.
   useEffect(() => {
@@ -183,6 +202,7 @@ export default function App() {
     setSignIn(null);
     setPendingConnect(null);
     setConnectError(null);
+    setAuthFailed(null);
     setQuery("");
     setActiveQuery("");
   }, [selected]);
@@ -216,6 +236,9 @@ export default function App() {
       setItems(null);
       setCursor(null);
       setHasMore(false);
+      // The gate closed while a fetch was in flight; its stop() is cancelled,
+      // so this branch owns the spinner from here.
+      setInstancesBusy(false);
       return;
     }
 
@@ -234,6 +257,9 @@ export default function App() {
       setCursor(null);
       setHasMore(false);
       setInstancesError(String(cause));
+      // The credentials died mid-session: hold the gate closed so the app
+      // lands on the login page instead of leaving a dead list on screen.
+      noteAuthFailure(cause);
     };
     const stop = () => {
       if (!cancelled) setInstancesBusy(false);
@@ -269,7 +295,7 @@ export default function App() {
   // Clear the previous profile's result only when the profile itself changes.
   // A re-check has to leave the current result on screen: clearing it here
   // would unmount whatever depends on `check`, and a sign-in started from the
-  // not-ready card would lose its own state every time it polled.
+  // login page would lose its own state every time it polled.
   useEffect(() => {
     setCheck(null);
   }, [selected]);
@@ -291,11 +317,34 @@ export default function App() {
     };
   }, [selected, checkNonce]);
 
-  /** Re-runs the readiness check for the current profile. */
-  const recheck = useCallback(
-    () => setCheckNonce((nonce) => nonce + 1),
-    [],
-  );
+  // Watch the token's own expiry: when it passes, re-check so a session that
+  // dies quietly in the background still redirects to the login page. A delay
+  // of zero or less is deliberately not scheduled — a refreshable `aws login`
+  // token can be past expiry while the profile stays ready, and re-checking
+  // on a timer that never advances would spin forever.
+  useEffect(() => {
+    if (!check?.ready || !check.token_expires_at) return;
+
+    const expiresAt = Date.parse(check.token_expires_at);
+    if (Number.isNaN(expiresAt)) return;
+
+    const delay = expiresAt - Date.now();
+    if (delay <= 0) return;
+
+    const timer = window.setTimeout(
+      recheck,
+      Math.min(delay, MAX_TIMEOUT_MS),
+    );
+    return () => window.clearTimeout(timer);
+  }, [check, recheck]);
+
+  // A sign-in that made the profile ready closes its own terminal pane, which
+  // is the return half of the redirect: login page → sign-in → main app. A
+  // pending auth failure keeps it open — the check can still claim `ready`
+  // from a stale cache while the gate is deliberately closed.
+  useEffect(() => {
+    if (signIn && check?.ready && !authFailed) setSignIn(null);
+  }, [signIn, check?.ready, authFailed]);
 
   /** Resolves the command first, so the dialog shows exactly what will run. */
   const askConnect = async (target: string, label: string) => {
@@ -307,6 +356,7 @@ export default function App() {
       setPendingConnect({ target, label, command });
     } catch (cause) {
       setError(String(cause));
+      noteAuthFailure(cause);
     }
   };
 
@@ -320,8 +370,29 @@ export default function App() {
       setPendingConnect(null);
     } catch (cause) {
       setConnectError(String(cause));
+      noteAuthFailure(cause);
     } finally {
       setConnectBusy(false);
+    }
+  };
+
+  /**
+   * Ends the profile's cached session: the tokens are deleted, the re-check
+   * finds nothing to authenticate with, and the gate lands the app on the
+   * login page.
+   */
+  const logout = async () => {
+    if (!selected) return;
+
+    setLogoutBusy(true);
+    try {
+      await logoutProfile(selected);
+      setAuthFailed(null);
+      recheck();
+    } catch (cause) {
+      setError(String(cause));
+    } finally {
+      setLogoutBusy(false);
     }
   };
 
@@ -333,6 +404,14 @@ export default function App() {
   }, [profile?.region, region]);
 
   const canConnect = Boolean(check?.ready) && Boolean(region);
+
+  /** Kinds that keep a token in a cache this app is able to delete. */
+  const canLogout = Boolean(
+    profile &&
+      (profile.kind === "login" ||
+        profile.kind === "sso" ||
+        profile.kind === "sso-session"),
+  );
 
   /** Appends the next window, skipping ids already shown — registrations can
    *  change mid-pagination and repeat a node across pages. */
@@ -347,10 +426,11 @@ export default function App() {
       setHasMore(Boolean(page.next_cursor));
     } catch (cause) {
       setInstancesError(String(cause));
+      noteAuthFailure(cause);
     } finally {
       setLoadingMore(false);
     }
-  }, [selected, region, cursor, loadingMore]);
+  }, [selected, region, cursor, loadingMore, recheck, noteAuthFailure]);
 
   const submitSearch = (event: FormEvent) => {
     event.preventDefault();
@@ -373,484 +453,634 @@ export default function App() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-base-100 text-base-content">
-      <header className="navbar border-b border-base-300 bg-base-200 px-4">
-        <div className="flex-1">
-          <div>
-            <h1 className="text-lg font-semibold leading-tight">SSM Manager</h1>
-            <p className="text-xs text-base-content/60">
-              AWS SSM sessions without the CLI
-            </p>
-          </div>
-        </div>
-        <div className="flex flex-none items-center gap-2">
-          <ProfileMenu
-            profiles={profiles}
-            selected={selected}
-            onSelect={setSelected}
-          />
-          <span className="badge badge-ghost badge-sm">
-            {profiles?.length ?? 0} profiles
-          </span>
-          <button
-            type="button"
-            className="btn btn-sm"
-            onClick={() => void load()}
-            disabled={busy}
-          >
-            {busy ? (
-              <span className="loading loading-spinner loading-xs" />
-            ) : (
-              <>
-                <Icon name="refresh" className="size-3.5" />
-                Refresh
-              </>
-            )}
-          </button>
-        </div>
-      </header>
-
-      <main className="flex-1 p-4">
-        <section className="min-w-0 space-y-4">
-          {error && (
-            <div role="alert" className="alert alert-error alert-soft text-sm">
-              <span>{error}</span>
-            </div>
-          )}
-
-          {profiles === null && !error && (
-            <div className="flex flex-col items-center justify-center gap-2 py-16 text-sm text-base-content/60">
-              <span className="loading loading-spinner loading-md" />
-              <span>Loading AWS profiles…</span>
-            </div>
-          )}
-
-          {profiles && profiles.length === 0 && <EmptyState env={env} />}
-
-          {profile && (
-            <div className="card border border-base-300 bg-base-200">
-              <div className="card-body gap-2 py-3">
-                {/* One line: which profile, which account, whether it works.
-                    Everything verbose sits behind the disclosure below, so the
-                    instance list stays near the top. */}
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-                  <span className="font-mono text-sm font-medium">
-                    {profile.name}
-                  </span>
-                  <span className="badge badge-outline badge-xs">
-                    {kindLabel[profile.kind]}
-                  </span>
-                  {profile.account_id && (
-                    <span className="font-mono text-base-content/70">
-                      {profile.account_id}
-                    </span>
-                  )}
-                  <span className="text-base-content/60">
-                    {profile.region ?? "no region"}
-                  </span>
-                  <span className="flex items-center gap-1.5 text-base-content/80">
-                    {check ? (
-                      <span
-                        className={`inline-block size-2 rounded-full ${
-                          check.ready ? "bg-success" : "bg-warning"
-                        }`}
-                        aria-hidden="true"
-                      />
-                    ) : (
-                      <span className="loading loading-spinner loading-xs" />
-                    )}
-                    {check ? check.headline : "Checking credentials…"}
-                  </span>
-                </div>
-
-                <details className="collapse collapse-arrow border border-base-300 bg-base-100">
-                  <summary className="collapse-title min-h-0 py-1.5 text-xs font-medium">
-                    Profile details
-                  </summary>
-                  <div className="collapse-content px-3 pb-2">
-                    {check && check.notes.length > 0 && (
-                      <ul className="mb-2 ml-4 list-disc space-y-0.5 text-xs">
-                        {check.notes.map((note) => (
-                          <li key={note}>{localizeNotes(note)}</li>
-                        ))}
-                      </ul>
-                    )}
-
-                    <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                      <Field label="Region" value={profile.region} mono />
-                      <Field label="Account" value={profile.account_id} mono />
-                      <Field
-                        label="SSO role"
-                        value={profile.sso_role_name}
-                        mono
-                      />
-                      <Field
-                        label="SSO session"
-                        value={profile.sso_session}
-                        mono
-                      />
-                      <Field
-                        label="SSO region"
-                        value={profile.sso_region}
-                        mono
-                      />
-                      <Field
-                        label="Login session"
-                        value={profile.login_session}
-                        mono
-                        wide
-                      />
-                      <Field
-                        label="Start URL"
-                        value={profile.sso_start_url}
-                        mono
-                        wide
-                      />
-                      <Field
-                        label="Role ARN"
-                        value={profile.role_arn}
-                        mono
-                        wide
-                      />
-                      <Field
-                        label="Source profile"
-                        value={profile.source_profile}
-                        mono
-                      />
-                    </dl>
-
-                    <div className="divider my-1 text-xs">Defined in</div>
-                    <ul className="space-y-0.5 text-xs text-base-content/70">
-                      <li>
-                        {profile.in_config ? "✓" : "—"} config{" "}
-                        <span className="font-mono">{env?.config_path}</span>
-                      </li>
-                      <li>
-                        {profile.in_credentials ? "✓" : "—"} credentials{" "}
-                        <span className="font-mono">
-                          {env?.credentials_path}
-                        </span>
-                      </li>
-                    </ul>
-                  </div>
-                </details>
+    <div className="min-h-screen bg-base-100 text-base-content">
+      {profile && check && check.ready && !authFailed ? (
+        <div className="app-shell">
+          <aside className="app-rail">
+            <div className="rail-brand flex items-center gap-2.5">
+              <img
+                src="/logo.svg"
+                alt=""
+                className="size-9 shrink-0"
+                width={36}
+                height={36}
+              />
+              <div className="min-w-0">
+                <h1 className="text-sm font-semibold leading-tight">
+                  SSM Manager
+                </h1>
+                <p className="text-xs leading-tight text-base-content/80">
+                  AWS SSM sessions without the CLI
+                </p>
               </div>
             </div>
-          )}
 
-          {profile && !check && !error && (
-            <div className="flex flex-col items-center justify-center gap-2 py-8 text-sm text-base-content/60">
-              <span className="loading loading-spinner loading-md" />
-              <span>Checking credentials for {profile.name}…</span>
+            <div className="flex flex-col gap-2">
+              <span className="micro">Profile</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <ProfileMenu
+                  profiles={profiles}
+                  selected={selected}
+                  onSelect={setSelected}
+                />
+                <span className="badge badge-ghost badge-xs">
+                  {profiles?.length ?? 0} profiles
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="font-mono text-xs font-medium">
+                  {profile.name}
+                </span>
+                <span className="badge badge-outline badge-xs">
+                  {kindLabel[profile.kind]}
+                </span>
+              </div>
+              {profile.account_id && (
+                <span className="font-mono text-xs text-base-content/75">
+                  {profile.account_id}
+                </span>
+              )}
             </div>
-          )}
 
-          {profile && check && !check.ready && (
-            <NotReadyCard
-              profile={profile}
-              check={check}
-              onSignIn={() => setSignIn(profile.name)}
-            />
-          )}
+            <div className="flex flex-col gap-1.5">
+              <span className="micro">Session</span>
+              <span className="flex items-start gap-2 text-xs text-base-content/80">
+                <span
+                  className={`mt-1 inline-block size-2 shrink-0 rounded-full ${
+                    check.ready ? "bg-success" : "bg-warning"
+                  }`}
+                  aria-hidden="true"
+                />
+                <span>{check.headline}</span>
+              </span>
+              {check.token_expires_at && (
+                <span className="text-xs text-base-content/75">
+                  valid until {formatTimestamp(check.token_expires_at)}
+                </span>
+              )}
+            </div>
 
-          {profile && region && check?.ready && (
-            <div className="card border border-base-300 bg-base-200">
-              <div className="card-body gap-3">
-                <div className="flex items-baseline gap-2">
-                  <h3 className="text-base font-semibold">
-                    Managed instances
-                  </h3>
-                  {items && items.length > 0 && (
-                    <span className="text-xs text-base-content/60">
-                      {activeQuery
-                        ? `${items.length} match${items.length === 1 ? "" : "es"}`
-                        : hasMore
-                          ? `${items.length}+ loaded`
-                          : `${items.length}`}
-                    </span>
-                  )}
-                </div>
-
-                {/* One row: the field owns Search and Reset so region and
-                    refresh keep their space, and the whole row is the form so
-                    Enter in the field submits. It wraps as a unit rather than
-                    squashing when the window gets narrow. */}
-                <form
-                  className="flex flex-wrap items-center gap-2"
-                  onSubmit={submitSearch}
-                >
-                  <div className="input input-sm input-bordered flex min-w-72 max-w-full flex-1 items-center gap-1.5 pr-1">
-                    <Icon
-                      name="search"
-                      className="size-3.5 shrink-0 opacity-60"
-                    />
-                    <input
-                      type="search"
-                      className="min-w-0 grow bg-transparent outline-none"
-                      placeholder="Search id, hostname, IP…"
-                      aria-label="Search instances"
-                      value={query}
-                      onChange={(event) => setQuery(event.target.value)}
-                    />
-                    <button
-                      type="submit"
-                      className="btn btn-xs shrink-0"
-                      disabled={instancesBusy}
-                      title="Search the whole fleet"
-                    >
-                      {instancesBusy ? (
-                        <span className="loading loading-spinner loading-xs" />
-                      ) : (
-                        <>
-                          <Icon name="search" className="size-3" />
-                          Search
-                        </>
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-xs shrink-0"
-                      onClick={clearSearch}
-                      title="Clear the search and return to the full list"
-                    >
-                      <Icon name="close" className="size-3" />
-                      Reset
-                    </button>
-                  </div>
-
-                  <select
-                    className="select select-bordered select-sm shrink-0"
-                    aria-label="Region"
-                    value={regionChoice || region || ""}
-                    onChange={(event) =>
-                      setRegionChoice(event.target.value || null)
-                    }
-                  >
-                    <option value="">Auto</option>
-                    {regionOptions.map((option) => (
-                      <option key={option} value={option}>
-                        {option}
-                      </option>
+            <details
+              open={details.open}
+              className={`rail-details collapse collapse-arrow${
+                details.closing ? " is-closing" : ""
+              }`}
+            >
+              <summary
+                className="collapse-title min-h-0 py-1.5 text-xs font-medium"
+                onClick={(event) => {
+                  event.preventDefault();
+                  details.toggle();
+                }}
+              >
+                Profile details
+              </summary>
+              <div className="collapse-content px-3 pb-2">
+                {check.notes.length > 0 && (
+                  <ul className="mb-2 ml-4 list-disc space-y-0.5 text-xs">
+                    {check.notes.map((note) => (
+                      <li key={note}>{localizeNotes(note)}</li>
                     ))}
-                  </select>
+                  </ul>
+                )}
 
+                <dl className="grid grid-cols-1 gap-2.5">
+                  <Field label="Region" value={profile.region} mono />
+                  <Field label="Account" value={profile.account_id} mono />
+                  <Field label="SSO role" value={profile.sso_role_name} mono />
+                  <Field
+                    label="SSO session"
+                    value={profile.sso_session}
+                    mono
+                  />
+                  <Field label="SSO region" value={profile.sso_region} mono />
+                  <Field
+                    label="Login session"
+                    value={profile.login_session}
+                    mono
+                  />
+                  <Field
+                    label="Start URL"
+                    value={profile.sso_start_url}
+                    mono
+                  />
+                  <Field label="Role ARN" value={profile.role_arn} mono />
+                  <Field
+                    label="Source profile"
+                    value={profile.source_profile}
+                    mono
+                  />
+                </dl>
+
+                <div className="divider my-1 text-xs">Defined in</div>
+                <ul className="space-y-0.5 text-xs text-base-content/70">
+                  <li>
+                    {profile.in_config ? "✓" : "—"} config{" "}
+                    <span className="font-mono">{env?.config_path}</span>
+                  </li>
+                  <li>
+                    {profile.in_credentials ? "✓" : "—"} credentials{" "}
+                    <span className="font-mono">{env?.credentials_path}</span>
+                  </li>
+                </ul>
+              </div>
+            </details>
+
+            <div className="rail-actions flex flex-col gap-2">
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => void load()}
+                disabled={busy}
+              >
+                {busy ? (
+                  <span className="loading loading-spinner loading-xs" />
+                ) : (
+                  <>
+                    <Icon name="refresh" className="size-3.5" />
+                    Refresh
+                  </>
+                )}
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => void logout()}
+                disabled={logoutBusy || !canLogout}
+                title={
+                  canLogout
+                    ? "Delete this profile's cached session and return to the login page"
+                    : "This profile has no cached session to end"
+                }
+              >
+                {logoutBusy ? (
+                  <span className="loading loading-spinner loading-xs" />
+                ) : (
+                  <>
+                    <Icon name="logout" className="size-3.5" />
+                    Log out
+                  </>
+                )}
+              </button>
+            </div>
+
+            {/* Preferences sit last in the rail, below the session actions. */}
+            <div className="flex flex-col gap-1.5">
+              <span className="micro">Display</span>
+              <div className="flex gap-1">
+                <button
+                  type="button"
+                  className={`btn btn-xs flex-1 ${
+                    theme === "console" ? "theme-on" : ""
+                  }`}
+                  aria-pressed={theme === "console"}
+                  onClick={() => setTheme("console")}
+                >
+                  <Icon name="moon" className="size-3" />
+                  Dark
+                </button>
+                <button
+                  type="button"
+                  className={`btn btn-xs flex-1 ${
+                    theme === "console-light" ? "theme-on" : ""
+                  }`}
+                  aria-pressed={theme === "console-light"}
+                  onClick={() => setTheme("console-light")}
+                >
+                  <Icon name="sun" className="size-3" />
+                  Light
+                </button>
+              </div>
+            </div>
+          </aside>
+
+          <div className="app-workspace">
+            <div className="command-bar">
+              <div className="flex min-w-0 items-baseline gap-2">
+                <h2 className="truncate text-base font-semibold">
+                  Managed instances
+                </h2>
+                {items && items.length > 0 && (
+                  <span className="text-xs text-base-content/60">
+                    {activeQuery
+                      ? `${items.length} match${items.length === 1 ? "" : "es"}`
+                      : hasMore
+                        ? `${items.length}+ loaded`
+                        : `${items.length}`}
+                  </span>
+                )}
+              </div>
+
+              {/* One row: the field owns Search and Reset so region and
+                  refresh keep their space, and the whole row is the form so
+                  Enter in the field submits. It wraps as a unit rather than
+                  squashing when the window gets narrow. */}
+              <form
+                className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2"
+                onSubmit={submitSearch}
+              >
+                <div className="input input-sm input-bordered flex min-w-72 max-w-full flex-1 items-center gap-1.5 pr-1">
+                  <Icon
+                    name="search"
+                    className="size-3.5 shrink-0 opacity-60"
+                  />
+                  <input
+                    type="search"
+                    className="min-w-0 grow bg-transparent outline-none"
+                    placeholder="Search id, hostname, IP…"
+                    aria-label="Search instances"
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                  />
                   <button
-                    type="button"
-                    className="btn btn-sm shrink-0"
-                    onClick={() => setReloadNonce((nonce) => nonce + 1)}
+                    type="submit"
+                    className="btn btn-xs shrink-0"
                     disabled={instancesBusy}
-                    title="Reload the current list"
+                    title="Search the whole fleet"
                   >
                     {instancesBusy ? (
                       <span className="loading loading-spinner loading-xs" />
                     ) : (
                       <>
-                        <Icon name="refresh" className="size-3.5" />
-                        Refresh
+                        <Icon name="search" className="size-3" />
+                        Search
                       </>
                     )}
                   </button>
-                </form>
+                  <button
+                    type="button"
+                    className="btn btn-xs shrink-0"
+                    onClick={clearSearch}
+                    title="Clear the search and return to the full list"
+                  >
+                    <Icon name="close" className="size-3" />
+                    Reset
+                  </button>
+                </div>
 
-                {instancesError && (
+                <select
+                  className="select select-bordered select-sm w-32 shrink-0"
+                  aria-label="Region"
+                  value={regionChoice || region || ""}
+                  onChange={(event) =>
+                    setRegionChoice(event.target.value || null)
+                  }
+                >
+                  <option value="">Auto</option>
+                  {regionOptions.map((option) => (
+                    <option key={option} value={option}>
+                      {option}
+                    </option>
+                  ))}
+                </select>
+
+                <button
+                  type="button"
+                  className="btn btn-sm shrink-0"
+                  onClick={() => setReloadNonce((nonce) => nonce + 1)}
+                  disabled={instancesBusy}
+                  title="Reload the current list"
+                >
+                  {instancesBusy ? (
+                    <span className="loading loading-spinner loading-xs" />
+                  ) : (
+                    <>
+                      <Icon name="refresh" className="size-3.5" />
+                      Refresh
+                    </>
+                  )}
+                </button>
+              </form>
+            </div>
+
+            {/* No top padding: the sticky column header must pin flush under
+                the command bar, with the listing visible right up to it. */}
+            <main className="flex-1 px-4 pb-4">
+              <section className="min-w-0 space-y-4">
+                {error && (
                   <div
                     role="alert"
                     className="alert alert-error alert-soft text-sm"
                   >
-                    <span>{instancesError}</span>
+                    <span>{error}</span>
                   </div>
                 )}
 
-                {instancesBusy && (
-                  <div className="flex flex-col items-center justify-center gap-2 py-8 text-sm text-base-content/60">
-                    <span className="loading loading-spinner loading-md" />
-                    <span>
-                      {activeQuery
-                        ? `Searching for “${activeQuery}”`
-                        : `Listing instances in ${region}`}
-                    </span>
-                  </div>
-                )}
+              {region && (
+                <>
 
-                {!instancesBusy && !activeQuery && items?.length === 0 && (
-                  <p className="text-sm text-base-content/60">
-                    No SSM-managed instances in {region}.
-                  </p>
-                )}
+                    {instancesError && (
+                      <div
+                        role="alert"
+                        className="alert alert-error alert-soft text-sm"
+                      >
+                        <span>{instancesError}</span>
+                      </div>
+                    )}
 
-                {!instancesBusy && activeQuery && items?.length === 0 && (
-                  <p className="text-sm text-base-content/60">
-                    No instances match “{activeQuery}”.
-                  </p>
-                )}
+                    {instancesBusy && (
+                      <div className="flex flex-col items-center justify-center gap-2 py-8 text-sm text-base-content/60">
+                        <span className="loading loading-spinner loading-md" />
+                        <span>
+                          {activeQuery
+                            ? `Searching for “${activeQuery}”`
+                            : `Listing instances in ${region}`}
+                        </span>
+                      </div>
+                    )}
 
-                {items && items.length > 0 && (
-                  <div className="overflow-x-auto">
-                    <table className="table table-sm">
-                      <thead>
-                        <tr>
-                          <th title="Hover a status to see its last ping time">
-                            Status
-                          </th>
-                          <th>Name</th>
-                          <th>Instance</th>
-                          <th>IP</th>
-                          <th>Platform</th>
-                          <th />
-                        </tr>
-                      </thead>
-                      {items.map((instance) => (
-                        <tbody
-                          key={instance.instance_id}
-                          className="group"
-                        >
-                          <tr className="group-hover:bg-base-300">
-                            <td rowSpan={2} className="align-middle">
-                              <StatusBadge
-                                status={instance.ping_status}
-                                lastPing={instance.last_ping}
-                              />
-                            </td>
-                            <td
-                              rowSpan={2}
-                              className="max-w-[10rem] truncate align-middle text-xs"
+                    {!instancesBusy && !activeQuery && items?.length === 0 && (
+                      <p className="text-sm text-base-content/60">
+                        No SSM-managed instances in {region}.
+                      </p>
+                    )}
+
+                    {!instancesBusy && activeQuery && items?.length === 0 && (
+                      <p className="text-sm text-base-content/60">
+                        No instances match “{activeQuery}”.
+                      </p>
+                    )}
+
+                    {items && items.length > 0 && (
+                      <div className="first:pt-4">
+                        <table className="table table-sm">
+                          <thead>
+                            <tr className="text-xs uppercase tracking-wide text-base-content/50">
+                              <th
+                                className="font-medium"
+                                title="Hover a status chip to see its last ping time"
+                              >
+                                Name
+                              </th>
+                              <th className="font-medium">Instance</th>
+                              <th className="font-medium">IP</th>
+                              <th className="font-medium">Platform</th>
+                              <th />
+                            </tr>
+                          </thead>
+                          {items.map((instance) => (
+                            <tbody
+                              key={instance.instance_id}
+                              className="group"
                             >
-                              {nameOf(instance) ?? (
-                                <span className="text-base-content/40">
-                                  —
-                                </span>
-                              )}
-                            </td>
-                            <td className="text-xs">
-                              <span className="font-mono">
-                                {instance.instance_id}
-                              </span>
-                              {instance.computer_name && (
-                                <span className="ml-2 text-base-content/60">
-                                  ({instance.computer_name})
-                                </span>
-                              )}
-                            </td>
-                            <td
-                              rowSpan={2}
-                              className="align-middle font-mono text-xs"
-                            >
-                              {instance.ip_address ?? "—"}
-                            </td>
-                            <td
-                              rowSpan={2}
-                              className="max-w-[12rem] truncate align-middle text-xs"
-                            >
-                              {instance.platform_name ??
-                                instance.platform_type ??
-                                "—"}
-                            </td>
-                            <td rowSpan={2} className="align-middle">
-                              <div className="flex flex-wrap gap-1">
-                                <button
-                                  type="button"
-                                  className="btn btn-xs btn-primary"
-                                  disabled={!canConnect}
-                                  title={
-                                    canConnect
-                                      ? "Open a shell on this instance"
-                                      : (check?.headline ?? "Not ready")
-                                  }
-                                  onClick={() =>
-                                    setSession({
-                                      target: instance.instance_id,
-                                      label:
-                                        instance.computer_name ??
-                                        instance.instance_id,
-                                    })
-                                  }
+                              <tr className="group-hover:bg-base-200/70">
+                                <td rowSpan={2} className="align-middle">
+                                  <div className="flex max-w-[10rem] flex-col gap-1">
+                                    <span className="truncate text-sm font-semibold">
+                                      {nameOf(instance) ?? (
+                                        <span className="font-normal text-base-content/55">
+                                          —
+                                        </span>
+                                      )}
+                                    </span>
+                                    <StatusBadge
+                                      status={instance.ping_status}
+                                      lastPing={instance.last_ping}
+                                    />
+                                  </div>
+                                </td>
+                                <td className="text-xs">
+                                  <span className="font-mono">
+                                    {instance.instance_id}
+                                  </span>
+                                  {instance.computer_name && (
+                                    <span className="ml-2 text-base-content/60">
+                                      ({instance.computer_name})
+                                    </span>
+                                  )}
+                                </td>
+                                <td
+                                  rowSpan={2}
+                                  className="align-middle font-mono text-xs"
                                 >
-                                  <Icon name="terminal" className="size-3" />
-                                  Connect
-                                </button>
-                                <button
-                                  type="button"
-                                  className="btn btn-outline btn-xs"
-                                  disabled={!canConnect}
-                                  title={
-                                    canConnect
-                                      ? "Open this session in your default terminal instead"
-                                      : (check?.headline ?? "Not ready")
-                                  }
-                                  onClick={() =>
-                                    void askConnect(
-                                      instance.instance_id,
-                                      instance.computer_name ??
-                                        instance.instance_id,
-                                    )
-                                  }
+                                  {instance.ip_address ?? "—"}
+                                </td>
+                                <td
+                                  rowSpan={2}
+                                  className="max-w-[12rem] truncate align-middle text-xs"
                                 >
-                                  <Icon
-                                    name="externalLink"
-                                    className="size-3"
+                                  {platformLabel(instance)}
+                                </td>
+                                <td rowSpan={2} className="align-middle">
+                                  <div className="flex flex-wrap gap-1">
+                                    <button
+                                      type="button"
+                                      className="btn btn-xs btn-primary"
+                                      disabled={!canConnect}
+                                      title={
+                                        canConnect
+                                          ? "Open a shell on this instance"
+                                          : (check?.headline ?? "Not ready")
+                                      }
+                                      onClick={() =>
+                                        setSession({
+                                          target: instance.instance_id,
+                                          label:
+                                            instance.computer_name ??
+                                            instance.instance_id,
+                                          tags: instance.tags,
+                                        })
+                                      }
+                                    >
+                                      <Icon name="terminal" className="size-3" />
+                                      Connect
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="btn btn-outline btn-xs"
+                                      disabled={!canConnect}
+                                      title={
+                                        canConnect
+                                          ? "Open this session in your default terminal instead"
+                                          : (check?.headline ?? "Not ready")
+                                      }
+                                      onClick={() =>
+                                        void askConnect(
+                                          instance.instance_id,
+                                          instance.computer_name ??
+                                            instance.instance_id,
+                                        )
+                                      }
+                                    >
+                                      <Icon
+                                        name="externalLink"
+                                        className="size-3"
+                                      />
+                                      Terminal
+                                    </button>
+                                  </div>
+                                </td>
+                              </tr>
+                              <tr className="group-hover:bg-base-200/70">
+                                <td className="align-middle">
+                                  <TagList
+                                    tags={instance.tags.filter(
+                                      (tag) => !isNameTag(tag),
+                                    )}
+                                    onTagClick={filterByTag}
                                   />
-                                  Terminal
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                          <tr className="group-hover:bg-base-300">
-                            <td className="align-middle">
-                              <TagList
-                                tags={instance.tags.filter(
-                                  (tag) => !isNameTag(tag),
-                                )}
-                                onTagClick={filterByTag}
-                              />
-                            </td>
-                          </tr>
-                        </tbody>
-                      ))}
-                    </table>
+                                </td>
+                              </tr>
+                            </tbody>
+                          ))}
+                        </table>
+                      </div>
+                    )}
+
+                    {hasMore && (
+                      <div className="flex justify-center">
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={() => void loadMore()}
+                          disabled={loadingMore}
+                        >
+                          {loadingMore ? (
+                            <span className="loading loading-spinner loading-xs" />
+                          ) : (
+                            <>
+                              <Icon name="chevronDown" className="size-3.5" />
+                              {`Load more (${PAGE_SIZE} at a time)`}
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    )}
+
+                    {items && items.length > 0 && (
+                      <p className="text-xs text-base-content/80">
+                        SSM-managed nodes only. Stopped, terminated and
+                        never-registered EC2 instances are not listed. Times
+                        shown in <span className="font-mono">{TIMEZONE}</span>.
+                      </p>
+                    )}
+                </>
+              )}
+            </section>
+            </main>
+          </div>
+
+          {/* Confirmation before anything leaves the app: this hands the
+              command to another application, so the user sees exactly what
+              will run. */}
+          {pendingConnect && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+              <div
+                className="dialog-backdrop absolute inset-0 bg-black/50"
+                aria-hidden="true"
+                onClick={() => {
+                  if (!connectBusy) setPendingConnect(null);
+                }}
+              />
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-label="Connect in your default terminal"
+                className="relative w-full max-w-md rounded-box border border-base-300/60 bg-base-100 p-5 shadow-xl"
+              >
+                <h3 className="text-base font-semibold">
+                  Connect in your default terminal?
+                </h3>
+                <p className="mt-2 text-sm text-base-content/70">
+                  This starts the terminal application your operating system has
+                  set as default, and runs:
+                </p>
+                <pre className="mt-2 overflow-x-auto rounded-box bg-base-200 p-3 text-left font-mono text-sm">
+                  {pendingConnect.command}
+                </pre>
+                <p className="mt-2 text-xs text-base-content/60">
+                  The session runs outside this app. Closing the terminal ends
+                  it.
+                </p>
+
+                {connectError && (
+                  <div
+                    role="alert"
+                    className="alert alert-error alert-soft mt-3 text-sm"
+                  >
+                    <span>{connectError}</span>
                   </div>
                 )}
 
-                {hasMore && (
-                  <div className="flex justify-center">
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      onClick={() => void loadMore()}
-                      disabled={loadingMore}
-                    >
-                      {loadingMore ? (
-                        <span className="loading loading-spinner loading-xs" />
-                      ) : (
-                        <>
-                          <Icon name="chevronDown" className="size-3.5" />
-                          {`Load more (${PAGE_SIZE} at a time)`}
-                        </>
-                      )}
-                    </button>
-                  </div>
-                )}
-
-                {items && items.length > 0 && (
-                  <p className="text-xs text-base-content/50">
-                    SSM-managed nodes only — stopped, terminated and
-                    never-registered EC2 instances are not listed. Times shown
-                    in <span className="font-mono">{TIMEZONE}</span>.
-                  </p>
-                )}
+                <div className="mt-4 flex justify-end gap-2">
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => setPendingConnect(null)}
+                    disabled={connectBusy}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => void confirmConnect()}
+                    disabled={connectBusy}
+                  >
+                    {connectBusy ? (
+                      <span className="loading loading-spinner loading-xs" />
+                    ) : (
+                      <Icon name="externalLink" className="size-4" />
+                    )}
+                    Open terminal
+                  </button>
+                </div>
               </div>
             </div>
           )}
-        </section>
-      </main>
+        </div>
+      ) : (
+        <LoginPage
+          profiles={profiles}
+          selected={selected}
+          onSelect={setSelected}
+          profile={profile}
+          check={check}
+          env={env}
+          error={error}
+          authError={authFailed}
+          busy={busy}
+          onRefresh={() => void load()}
+          onSignIn={() => profile && setSignIn(profile.name)}
+          refreshNonce={checkNonce}
+        />
+      )}
 
+      {/* An established SSM session outlives its credentials, so this pane
+          stays above the login page; closing it lands on the login page if
+          the session expired meanwhile. */}
       {session && selected && region && (
-        <div className="fixed inset-0 z-50 flex flex-col bg-base-100">
-          <div className="navbar border-b border-base-300 bg-base-200 px-4">
+        <div className="pane-overlay fixed inset-0 z-50 flex flex-col bg-base-100">
+          <div className="navbar border-b border-base-300/60 bg-base-200 px-4">
             <div className="flex-1">
               <h2 className="text-sm font-semibold">{session.label}</h2>
               <p className="font-mono text-xs text-base-content/60">
                 {selected} · {region} · {session.target}
               </p>
+              {session.tags.length > 0 && (
+                <div className="mt-1 flex flex-wrap items-center gap-1">
+                  <span className="mr-1 text-xs text-base-content/60">
+                    Tags
+                  </span>
+                  {session.tags.map((tag) =>
+                    isNameTag(tag) && tag.value ? (
+                      <span
+                        key={tag.key}
+                        className="badge badge-outline badge-xs whitespace-nowrap font-mono font-semibold"
+                      >
+                        Instance Name: {tag.value}
+                      </span>
+                    ) : isNameTag(tag) ? null : (
+                      <span
+                        key={tag.key}
+                        className="badge badge-ghost badge-xs whitespace-nowrap font-mono text-base-content/60"
+                      >
+                        {formatTag(tag)}
+                      </span>
+                    ),
+                  )}
+                </div>
+              )}
             </div>
             <button
               type="button"
@@ -868,18 +1098,20 @@ export default function App() {
               region={region}
               target={session.target}
               onEnded={() => setSession(null)}
+              onAuthError={noteAuthFailure}
             />
           </div>
         </div>
       )}
 
       {/* Sign-in runs in-app so the output is visible and the exit can be
-          watched — the pane stays open on exit so a failure is readable. */}
+          watched — the pane stays open on exit so a failure is readable, and
+          closes by itself once the profile checks out again. */}
       {signIn && (
-        <div className="fixed inset-0 z-50 flex flex-col bg-base-100">
-          <div className="navbar border-b border-base-300 bg-base-200 px-4">
+        <div className="pane-overlay fixed inset-0 z-50 flex flex-col bg-base-100">
+          <div className="navbar border-b border-base-300/60 bg-base-200 px-4">
             <div className="flex-1">
-              <h2 className="text-sm font-semibold">Sign in — {signIn}</h2>
+              <h2 className="text-sm font-semibold">Sign in to {signIn}</h2>
               <p className="text-xs text-base-content/60">
                 The command runs here; when it finishes, close this pane.
               </p>
@@ -889,7 +1121,7 @@ export default function App() {
               className="btn btn-sm"
               onClick={() => {
                 setSignIn(null);
-                recheck();
+                finishSignIn();
               }}
             >
               <Icon name="close" className="size-3.5" />
@@ -900,145 +1132,12 @@ export default function App() {
             <Terminal
               mode="signin"
               profile={signIn}
-              onEnded={() => recheck()}
+              onEnded={finishSignIn}
+              onAuthError={noteAuthFailure}
             />
           </div>
         </div>
       )}
-
-      {/* Confirmation before anything leaves the app: this hands the command
-          to another application, so the user sees exactly what will run. */}
-      {pendingConnect && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div
-            className="absolute inset-0 bg-black/50"
-            aria-hidden="true"
-            onClick={() => {
-              if (!connectBusy) setPendingConnect(null);
-            }}
-          />
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Connect in your default terminal"
-            className="relative w-full max-w-md rounded-box border border-base-300 bg-base-100 p-5 shadow-xl"
-          >
-            <h3 className="text-base font-semibold">
-              Connect in your default terminal?
-            </h3>
-            <p className="mt-2 text-sm text-base-content/70">
-              This starts the terminal application your operating system has set
-              as default, and runs:
-            </p>
-            <pre className="mt-2 overflow-x-auto rounded-box bg-base-200 p-3 text-left font-mono text-sm">
-              {pendingConnect.command}
-            </pre>
-            <p className="mt-2 text-xs text-base-content/60">
-              The session runs outside this app — closing the terminal ends it.
-            </p>
-
-            {connectError && (
-              <div
-                role="alert"
-                className="alert alert-error alert-soft mt-3 text-sm"
-              >
-                <span>{connectError}</span>
-              </div>
-            )}
-
-            <div className="mt-4 flex justify-end gap-2">
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => setPendingConnect(null)}
-                disabled={connectBusy}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary btn-sm"
-                onClick={() => void confirmConnect()}
-                disabled={connectBusy}
-              >
-                {connectBusy ? (
-                  <span className="loading loading-spinner loading-xs" />
-                ) : (
-                  <Icon name="externalLink" className="size-4" />
-                )}
-                Open terminal
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function ProfileMenu({
-  profiles,
-  selected,
-  onSelect,
-}: {
-  profiles: Profile[] | null;
-  selected: string | null;
-  onSelect: (name: string) => void;
-}) {
-  const active = profiles?.find((p) => p.name === selected) ?? null;
-
-  return (
-    <div className="dropdown dropdown-end">
-      <div
-        tabIndex={0}
-        role="button"
-        className="btn btn-sm gap-1.5"
-        title={
-          active
-            ? `${active.name} (${kindLabel[active.kind]})`
-            : "No profile selected"
-        }
-      >
-        <span className="max-w-[9rem] truncate font-mono">
-          {active ? active.name : "No profile"}
-        </span>
-        <Icon name="chevronDown" className="size-3 opacity-60" />
-      </div>
-      <ul
-        tabIndex={0}
-        className="menu dropdown-content z-50 mt-2 w-64 rounded-box bg-base-200 p-2 shadow-lg"
-      >
-        <li className="menu-title">Profiles</li>
-        {profiles?.map((p) => (
-          <li key={p.name}>
-            <button
-              type="button"
-              className={p.name === selected ? "menu-active" : undefined}
-              onClick={() => onSelect(p.name)}
-            >
-              <span className="truncate font-mono">{p.name}</span>
-              <span className="badge badge-ghost badge-xs ml-auto">
-                {kindLabel[p.kind]}
-              </span>
-            </button>
-          </li>
-        ))}
-        {profiles === null && (
-          <li>
-            <span className="flex items-center gap-2 text-xs text-base-content/60">
-              <span className="loading loading-spinner loading-xs" />
-              Loading profiles…
-            </span>
-          </li>
-        )}
-        {profiles?.length === 0 && (
-          <li>
-            <span className="text-xs text-base-content/60">
-              No profiles found
-            </span>
-          </li>
-        )}
-      </ul>
     </div>
   );
 }
@@ -1074,6 +1173,18 @@ function nameOf(instance: SsmInstance): string | null {
   return instance.tags.find(isNameTag)?.value ?? null;
 }
 
+/** "Amazon Linux" + "2023" reads as "Amazon Linux 2023"; falls back through
+ *  the platform type when SSM reports no name, and to an em dash when the
+ *  instance reports nothing at all. */
+function platformLabel(instance: SsmInstance): string {
+  const name = instance.platform_name ?? instance.platform_type;
+  const version = instance.platform_version;
+
+  if (!name) return version ?? "—";
+  if (!version || name.includes(version)) return name;
+  return `${name} ${version}`;
+}
+
 function formatTag(tag: InstanceTag): string {
   return tag.value ? `${tag.key}=${tag.value}` : tag.key;
 }
@@ -1092,12 +1203,12 @@ function TagList({
   // shares one height and the row centres cleanly.
   const tagClass =
     "badge badge-ghost badge-xs cursor-pointer whitespace-nowrap font-mono " +
-    "text-base-content/40 hover:font-semibold hover:text-base-content";
+    "text-base-content/60 hover:font-semibold hover:text-base-content";
 
   return (
     <div className="flex flex-wrap items-center gap-1">
-      <span className="mr-1 text-xs text-base-content/40">Tags</span>
-      {tags.length === 0 && <span className="text-base-content/40">—</span>}
+      <span className="mr-1 text-xs text-base-content/60">Tags</span>
+      {tags.length === 0 && <span className="text-base-content/60">—</span>}
       {tags.slice(0, 3).map((tag) => {
         const label = formatTag(tag);
         return (
@@ -1114,7 +1225,7 @@ function TagList({
       })}
       {tags.length > 3 && (
         <span
-          className="badge badge-ghost badge-xs whitespace-nowrap text-base-content/40"
+          className="badge badge-ghost badge-xs whitespace-nowrap text-base-content/60"
           title={tags.slice(3).map(formatTag).join(", ")}
         >
           +{tags.length - 3}
@@ -1131,32 +1242,30 @@ function StatusBadge({
   status: string | null;
   lastPing: string | null;
 }) {
-  const tone =
-    status === "Online"
-      ? "badge-success"
-      : status === "ConnectionLost"
-        ? "badge-warning"
-        : "badge-ghost";
+  const online = status === "Online";
+  const lost = status === "ConnectionLost";
+  const title = lastPing
+    ? `${status ?? "unknown"} · last ping ${formatTimestamp(lastPing)}`
+    : `${status ?? "unknown"} · no ping recorded`;
 
-  const icon =
-    status === "Online"
-      ? "checkCircle"
-      : status === "ConnectionLost"
-        ? "alertTriangle"
-        : "minusCircle";
-
-  // Last ping lives on the status rather than in its own column; hovering the
-  // badge is a much bigger target than a timestamp would be.
+  // The same language as the login page's install status: a checkbox and
+  // words, nothing wrapped around them. Checked reads Online, the empty box
+  // reads ConnectionLost, and the tooltip keeps the last ping either way.
   return (
     <span
-      className={`badge badge-sm ${tone}`}
-      title={
-        lastPing
-          ? `Last ping ${formatTimestamp(lastPing)}`
-          : "No ping recorded"
-      }
+      className="flex items-center gap-1.5 text-xs text-base-content/80"
+      title={title}
     >
-      <Icon name={icon} className="size-3" />
+      <Icon
+        name={online ? "checkSquare" : "square"}
+        className={`size-3.5 ${
+          online
+            ? "text-success"
+            : lost
+              ? "text-warning"
+              : "text-base-content/55"
+        }`}
+      />
       {status ?? "unknown"}
     </span>
   );
@@ -1166,103 +1275,23 @@ function Field({
   label,
   value,
   mono,
-  wide,
 }: {
   label: string;
   value: string | null;
   mono?: boolean;
-  wide?: boolean;
 }) {
   const text = value ?? "—";
   return (
-    <div className={wide ? "min-w-0 sm:col-span-2" : "min-w-0"}>
+    <div className="min-w-0">
       <dt className="text-xs text-base-content/60">{label}</dt>
       <dd
         className={`truncate text-sm ${mono ? "font-mono" : ""} ${
-          value ? "" : "text-base-content/40"
+          value ? "" : "text-base-content/55"
         }`}
         title={text}
       >
         {text}
       </dd>
-    </div>
-  );
-}
-
-/**
- * Shown instead of the instance list when a profile cannot authenticate — an
- * incomplete profile, an expired SSO or `aws login` token, or a broken
- * assume-role chain. Listing would only return an error, so the space is
- * spent on the fix instead.
- */
-function NotReadyCard({
-  profile,
-  check,
-  onSignIn,
-}: {
-  profile: Profile;
-  check: ProfileCheck;
-  onSignIn: () => void;
-}) {
-  return (
-    <div className="card border border-base-300 bg-base-200">
-      <div className="card-body items-center gap-3 py-8 text-center">
-        <Icon name="alertTriangle" className="size-8 text-warning" />
-
-        <div className="space-y-1">
-          <h3 className="card-title justify-center">{check.headline}</h3>
-          <p className="max-w-lg text-sm text-base-content/70">
-            <span className="font-mono">{profile.name}</span> is a{" "}
-            <span className="font-mono">{kindLabel[profile.kind]}</span>{" "}
-            profile and cannot authenticate yet.
-          </p>
-        </div>
-
-        {/* Steps replace the notes here: the headline already states what is
-            wrong, and the notes repeat the same commands the steps give. */}
-        {check.sign_in_steps.length > 0 && (
-          <ol className="w-full max-w-lg space-y-2 text-left text-sm">
-            {check.sign_in_steps.map((step, index) => (
-              <li key={step} className="flex gap-2">
-                <span className="badge badge-ghost badge-xs mt-0.5 shrink-0 font-mono">
-                  {index + 1}
-                </span>
-                <span>{step}</span>
-              </li>
-            ))}
-          </ol>
-        )}
-
-        {check.launch_command && (
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            onClick={onSignIn}
-          >
-            <Icon name="terminal" className="size-4" />
-            Sign in here
-          </button>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function EmptyState({ env }: { env: AwsEnv | null }) {
-  return (
-    <div role="alert" className="alert alert-info alert-soft">
-      <div>
-        <p className="text-sm font-medium">No AWS profiles found</p>
-        <p className="mt-1 text-xs">
-          Create one with <span className="font-mono">aws configure</span> or{" "}
-          <span className="font-mono">aws configure sso</span>, then refresh.
-        </p>
-        {env && (
-          <p className="mt-2 font-mono text-xs text-base-content/60">
-            {env.config_path}
-          </p>
-        )}
-      </div>
     </div>
   );
 }

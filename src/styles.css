@@ -1,9 +1,821 @@
 @import "tailwindcss";
-@plugin "daisyui";
+
+@plugin "daisyui" {
+  themes: false;
+}
+@plugin "daisyui/theme" {
+  name: "console";
+  default: true;
+  prefersdark: true;
+  color-scheme: dark;
+
+  --color-base-100: oklch(17% 0.008 78);
+  --color-base-200: oklch(21% 0.01 78);
+  --color-base-300: oklch(28.5% 0.012 78);
+  --color-base-content: oklch(93% 0.01 85);
+
+  --color-primary: oklch(77% 0.14 72);
+  --color-primary-content: oklch(17% 0.025 72);
+
+  --color-secondary: oklch(64% 0.045 240);
+  --color-secondary-content: oklch(97% 0.005 240);
+
+  --color-accent: oklch(80% 0.1 85);
+  --color-accent-content: oklch(18% 0.02 85);
+
+  --color-neutral: oklch(30% 0.012 78);
+  --color-neutral-content: oklch(93% 0.01 85);
+
+  --color-info: oklch(74% 0.09 230);
+  --color-info-content: oklch(16% 0.02 230);
+  --color-success: oklch(74% 0.13 152);
+  --color-success-content: oklch(16% 0.03 152);
+  --color-warning: oklch(82% 0.13 88);
+  --color-warning-content: oklch(20% 0.02 88);
+  --color-error: oklch(70% 0.16 25);
+  --color-error-content: oklch(97% 0.01 25);
+
+  --radius-selector: 3px;
+  --radius-field: 3px;
+  --radius-box: 4px;
+  --size-selector: 0.2em;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+
+@plugin "daisyui/theme" {
+  name: "console-light";
+  color-scheme: light;
+
+  --color-base-100: oklch(97% 0.008 85);
+  --color-base-200: oklch(93.5% 0.01 85);
+  --color-base-300: oklch(86.5% 0.012 85);
+  --color-base-content: oklch(22% 0.012 78);
+
+  --color-primary: oklch(50% 0.15 70);
+  --color-primary-content: oklch(97% 0.01 85);
+
+  --color-secondary: oklch(45% 0.06 240);
+  --color-secondary-content: oklch(97% 0.005 240);
+  --color-accent: oklch(55% 0.1 85);
+  --color-accent-content: oklch(97% 0.01 85);
+  --color-neutral: oklch(35% 0.012 78);
+  --color-neutral-content: oklch(97% 0.01 85);
+
+  --color-info: oklch(45% 0.1 230);
+  --color-info-content: oklch(97% 0.01 230);
+  --color-success: oklch(44% 0.13 152);
+  --color-success-content: oklch(97% 0.01 152);
+  --color-warning: oklch(47% 0.11 78);
+  --color-warning-content: oklch(97% 0.01 78);
+  --color-error: oklch(50% 0.17 25);
+  --color-error-content: oklch(97% 0.01 25);
+
+  --radius-selector: 3px;
+  --radius-field: 3px;
+  --radius-box: 4px;
+  --size-selector: 0.2em;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+
+@theme {
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+    "Helvetica Neue", "Noto Sans", Arial, sans-serif, "Apple Color Emoji",
+    "Segoe UI Emoji";
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono",
+    monospace;
+
+  --text-xs: 0.6875rem;
+  --text-xs--line-height: 1.45;
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.5;
+  --text-base: 0.875rem;
+  --text-base--line-height: 1.55;
+  --text-lg: 1.0625rem;
+  --text-lg--line-height: 1.4;
+  --text-xl: 1.3125rem;
+  --text-xl--line-height: 1.3;
+  --text-2xl: 1.625rem;
+  --text-2xl--line-height: 1.25;
+
+  --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.4);
+  --shadow-lg: 0 8px 24px -8px rgb(0 0 0 / 0.5);
+  --shadow-xl: 0 24px 56px -24px rgb(0 0 0 / 0.65);
+  --shadow-menu: 0 12px 32px -12px rgb(0 0 0 / 0.65);
+
+  --radius-chip: 2px;
+
+  --motion-fast: 140ms;
+  --motion-glow: 300ms;
+  --motion-ui: 250ms;
+  --motion-view: 300ms;
+  --ease-ui: ease;
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+}
 
 /* The field supplies its own Reset control, so WebKit's built-in ✕ would be
    a second, differently-styled clear button next to it. */
 input[type="search"]::-webkit-search-cancel-button {
   -webkit-appearance: none;
   appearance: none;
+}
+
+html {
+  background: var(--color-base-100);
+}
+
+body {
+  background: var(--color-base-100);
+  color: var(--color-base-content);
+  letter-spacing: -0.005em;
+}
+
+::selection {
+  background: color-mix(in oklab, var(--color-primary) 45%, transparent);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-base-300) transparent;
+}
+
+*:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+/* Micro labels: data and field captions only, never headings. */
+.micro {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: color-mix(in oklab, var(--color-base-content) 78%, transparent);
+}
+
+/* ---------------------------------------------------------------- controls */
+
+.btn {
+  position: relative;
+  border: 1px solid var(--color-base-300);
+  border-radius: var(--radius-field);
+  font-weight: 550;
+  letter-spacing: 0.01em;
+  transition:
+    background-color var(--motion-fast) var(--ease-ui),
+    border-color var(--motion-fast) var(--ease-ui),
+    transform var(--motion-fast) var(--ease-ui);
+}
+
+/* Hover draws an amber frame around the control from the left edge across:
+   the "this is a button" signal, without a glow. */
+.btn::after,
+.menu :where(button, a)::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border: 1px solid var(--color-primary);
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  clip-path: inset(0 100% 0 0);
+  transition:
+    clip-path var(--motion-glow) var(--ease-ui),
+    opacity var(--motion-fast) var(--ease-ui);
+}
+
+.btn:hover:not(:disabled)::after,
+.menu :where(button, a):hover::after,
+.menu :where(button, a):focus-visible::after {
+  opacity: 1;
+  clip-path: inset(0 0 0 0);
+}
+
+.btn-primary::after {
+  border-color: color-mix(in oklab, var(--color-primary-content) 65%, transparent);
+}
+
+.btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: color-mix(
+    in oklab,
+    var(--color-primary) 55%,
+    var(--color-base-300)
+  );
+  background-color: color-mix(
+    in oklab,
+    var(--color-primary) 9%,
+    var(--color-base-200)
+  );
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(0) scale(0.98);
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  transform: none;
+}
+
+/* Selected theme in the rail switcher: tinted, warmer edge, heavier label —
+   state reads through weight and border, not color alone. */
+.theme-on {
+  border-color: color-mix(
+    in oklab,
+    var(--color-primary) 60%,
+    var(--color-base-300)
+  );
+  background-color: color-mix(
+    in oklab,
+    var(--color-primary) 14%,
+    var(--color-base-200)
+  );
+  font-weight: 650;
+}
+
+.btn-primary {
+  background-color: var(--color-primary);
+  border-color: transparent;
+  color: var(--color-primary-content);
+}
+
+/* Mixed toward each theme's ink: lightens the dark theme's amber, deepens
+   the light theme's, and either way widens the gap to the button label. */
+.btn-primary:hover:not(:disabled) {
+  background-color: color-mix(
+    in oklab,
+    var(--color-primary) 88%,
+    var(--color-base-content)
+  );
+  border-color: transparent;
+  color: var(--color-primary-content);
+}
+
+.btn-outline {
+  background-color: transparent;
+  color: var(--color-base-content);
+}
+
+.btn-outline:hover:not(:disabled) {
+  background-color: color-mix(
+    in oklab,
+    var(--color-primary) 12%,
+    transparent
+  );
+  color: var(--color-base-content);
+}
+
+.input,
+.select {
+  background-color: var(--color-base-200);
+  border-color: var(--color-base-300);
+  border-radius: var(--radius-field);
+  color: var(--color-base-content);
+}
+
+.select:focus {
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-primary) 35%, transparent);
+}
+
+/* The search field focuses neutral, not amber: typing lives here, and the
+   outline swap keeps a visible bone ring instead of the signal color. The
+   inner input is covered too — the global focus-visible outline would
+   otherwise draw amber around it while typing. */
+.input input:focus,
+.input input:focus-visible,
+.input:focus,
+.input:focus-within {
+  outline: none;
+}
+
+.input:focus,
+.input:focus-within {
+  border-color: color-mix(
+    in oklab,
+    var(--color-base-content) 45%,
+    var(--color-base-300)
+  );
+  box-shadow: 0 0 0 2px color-mix(
+    in oklab,
+    var(--color-base-content) 55%,
+    transparent
+  );
+}
+
+.input::placeholder {
+  color: color-mix(in oklab, var(--color-base-content) 55%, transparent);
+}
+
+/* ----------------------------------------------------------------- surfaces */
+
+.card {
+  background-color: transparent;
+  border-color: var(--color-base-300);
+  box-shadow: none;
+}
+
+.alert {
+  border-radius: var(--radius-field);
+  border: 1px solid transparent;
+}
+
+.alert.alert-error {
+  background-color: color-mix(
+    in oklab,
+    var(--color-error) 15%,
+    var(--color-base-100)
+  );
+  border-color: color-mix(in oklab, var(--color-error) 50%, transparent);
+  color: var(--color-base-content);
+}
+
+.alert.alert-info {
+  background-color: color-mix(
+    in oklab,
+    var(--color-info) 15%,
+    var(--color-base-100)
+  );
+  border-color: color-mix(in oklab, var(--color-info) 50%, transparent);
+  color: var(--color-base-content);
+}
+
+.navbar {
+  background-color: var(--color-base-200);
+  border-bottom: 1px solid var(--color-base-300);
+}
+
+.divider {
+  border-color: var(--color-base-300);
+  color: color-mix(in oklab, var(--color-base-content) 78%, transparent);
+}
+
+.link {
+  color: color-mix(in oklab, var(--color-base-content) 80%, transparent);
+}
+
+.link:hover {
+  color: var(--color-primary);
+}
+
+.dropdown-content,
+.menu {
+  background-color: var(--color-base-200);
+  border: 1px solid var(--color-base-300);
+  border-radius: var(--radius-box);
+  box-shadow: var(--shadow-menu);
+}
+
+.menu :where(button, a) {
+  position: relative;
+}
+
+.menu :where(button, a):hover,
+.menu :where(button, a):focus-visible {
+  background-color: color-mix(
+    in oklab,
+    var(--color-primary) 10%,
+    var(--color-base-300)
+  );
+  color: var(--color-base-content);
+}
+
+.menu-title {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: color-mix(in oklab, var(--color-base-content) 72%, transparent);
+}
+
+.collapse {
+  border-color: var(--color-base-300);
+  border-radius: var(--radius-box);
+  background-color: color-mix(
+    in oklab,
+    var(--color-base-300) 35%,
+    transparent
+  );
+}
+
+.collapse > summary:hover {
+  background-color: color-mix(
+    in oklab,
+    var(--color-base-content) 5%,
+    transparent
+  );
+}
+
+.badge {
+  border-radius: var(--radius-chip);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.badge-outline {
+  border-color: var(--color-base-300);
+  color: color-mix(in oklab, var(--color-base-content) 75%, transparent);
+}
+
+/* Primary text derives from each theme's ink, so chips read dark-on-tint in
+   the light theme and light-on-graphite in the dark one. */
+.badge-success {
+  background-color: color-mix(
+    in oklab,
+    var(--color-success) 18%,
+    var(--color-base-100)
+  );
+  color: color-mix(in oklab, var(--color-success) 85%, var(--color-base-content));
+}
+
+.badge-warning {
+  background-color: color-mix(
+    in oklab,
+    var(--color-warning) 16%,
+    var(--color-base-100)
+  );
+  color: color-mix(in oklab, var(--color-warning) 85%, var(--color-base-content));
+}
+
+.badge-error {
+  background-color: color-mix(
+    in oklab,
+    var(--color-error) 18%,
+    var(--color-base-100)
+  );
+  color: color-mix(in oklab, var(--color-error) 85%, var(--color-base-content));
+}
+
+.table {
+  background-color: transparent;
+}
+
+.table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: color-mix(in oklab, var(--color-base-content) 78%, transparent);
+  background-color: var(--color-base-200);
+  border-bottom: 1px solid var(--color-base-300);
+}
+
+.table tbody tr {
+  border-top: 1px solid color-mix(
+    in oklab,
+    var(--color-base-300) 60%,
+    transparent
+  );
+}
+
+.table tbody tr:hover {
+  background-color: color-mix(
+    in oklab,
+    var(--color-primary) 6%,
+    var(--color-base-100)
+  );
+}
+
+/* ----------------------------------------------------------------- motion */
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* daisy ships its spinner as an SVG-SMIL mask that crawls at 2s-8s; this CSS
+   replacement spins at the 800ms waiting tempo and inherits the color of
+   wherever it sits (buttons, muted rows). */
+.loading-spinner {
+  -webkit-mask-image: none;
+  mask-image: none;
+  background-color: transparent;
+  border-style: solid;
+  border-width: 2px;
+  border-color: color-mix(in oklab, currentColor 25%, transparent);
+  border-top-color: currentColor;
+  border-radius: 50%;
+  animation: spin 800ms linear infinite;
+}
+
+.loading-xs {
+  border-width: 1.5px;
+}
+
+.loading-md {
+  border-width: 3px;
+}
+
+@keyframes view-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes pane-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes reveal-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes reveal-out {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes pop {
+  40% {
+    transform: scale(1.08);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+/* View arrival: the rail leads, the bar follows, the content lands last.
+   These elements remount per view switch, so refreshes never re-animate. */
+.app-rail {
+  animation: view-in var(--motion-view) var(--ease-out) both;
+}
+
+.command-bar {
+  animation: view-in var(--motion-view) var(--ease-out) 80ms both;
+}
+
+.app-workspace > main {
+  animation: view-in var(--motion-view) var(--ease-out) 160ms both;
+}
+
+.login-rail {
+  animation: view-in var(--motion-view) var(--ease-out) both;
+}
+
+.login-plane {
+  animation: view-in var(--motion-view) var(--ease-out) 100ms both;
+}
+
+.pane-overlay {
+  animation: pane-in var(--motion-view) var(--ease-out) both;
+}
+
+/* Confirmation dialog: heavier arrival for a heavier surface. */
+[role="dialog"] {
+  animation: dialog-in var(--motion-ui) var(--ease-out) both;
+}
+
+.dialog-backdrop {
+  animation: fade-in var(--motion-fast) var(--ease-out) both;
+}
+
+/* Errors land immediately and visibly, then stop moving. */
+.alert {
+  animation: reveal-in var(--motion-fast) var(--ease-out) both;
+}
+
+.collapse[open] > .collapse-content {
+  animation: reveal-in var(--motion-ui) var(--ease-out) both;
+}
+
+.rail-details.is-closing > .collapse-content {
+  animation: reveal-out var(--motion-fast) var(--ease-out) both;
+}
+
+.btn.is-copied {
+  animation: pop var(--motion-fast) var(--ease-out);
+}
+
+/* --------------------------------------------------------------- structure */
+
+.app-shell {
+  display: flex;
+  height: 100vh;
+  align-items: stretch;
+}
+
+.app-rail {
+  position: sticky;
+  top: 0;
+  display: flex;
+  width: 15rem;
+  height: 100vh;
+  flex: none;
+  flex-direction: column;
+  gap: 1.25rem;
+  overflow-y: auto;
+  padding: 1.25rem;
+  background-color: var(--color-base-200);
+  border-right: 1px solid var(--color-base-300);
+}
+
+.rail-details {
+  flex-basis: auto;
+}
+
+.rail-actions {
+  margin-top: auto;
+}
+
+.app-workspace {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+.command-bar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  background-color: var(--color-base-100);
+  border-bottom: 1px solid var(--color-base-300);
+}
+
+.login-shell {
+  display: grid;
+  min-height: 100vh;
+  grid-template-columns: minmax(0, 21rem) minmax(0, 1fr);
+}
+
+.login-rail {
+  position: sticky;
+  top: 0;
+  align-self: start;
+  display: flex;
+  height: 100vh;
+  flex-direction: column;
+  gap: 1.5rem;
+  padding: 2rem 1.75rem;
+  background-color: var(--color-base-200);
+  border-right: 1px solid var(--color-base-300);
+}
+
+.login-rail .login-foot {
+  margin-top: auto;
+}
+
+.login-plane {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  align-items: center;
+  padding: 2.5rem 2rem;
+}
+
+.login-plane > * {
+  width: 100%;
+  max-width: 34rem;
+}
+
+@media (max-width: 860px) {
+  .app-shell {
+    flex-direction: column;
+  }
+
+  .app-rail {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1rem;
+    border-right: 0;
+    border-bottom: 1px solid var(--color-base-300);
+  }
+
+  .app-rail .rail-details {
+    flex-basis: 100%;
+    order: 5;
+  }
+
+  .app-rail .rail-actions {
+    flex-direction: row;
+    margin-top: 0;
+    margin-left: auto;
+    order: 6;
+  }
+
+  .command-bar {
+    position: static;
+  }
+
+  .login-shell {
+    grid-template-columns: 1fr;
+  }
+
+  .login-rail {
+    position: static;
+    height: auto;
+    align-self: stretch;
+    gap: 1rem;
+    padding: 1.5rem;
+    border-right: 0;
+    border-bottom: 1px solid var(--color-base-300);
+  }
+
+  .login-plane {
+    padding: 1.5rem;
+  }
+}
+
+/* Sub-16px form controls trigger Safari's auto-zoom on focus; harmless in the
+   desktop webview, a broken layout on small touch screens. Width goes back to
+   intrinsic there too, or 16px text would clip inside the compact cap. */
+@media (max-width: 640px) {
+  .input input,
+  .select {
+    font-size: 1rem;
+  }
+
+  .select {
+    width: auto;
+  }
+}
+
+/* The list plane is the scroll region: the bar stays put above it and the
+   column header sticks to this region's top edge, i.e. right below the nav.
+   Scrolling here (not a nested wrapper) is what lets `position: sticky`
+   actually engage; `auto` covers the table's horizontal overflow too. */
+.app-workspace > main {
+  min-height: 0;
+  overflow: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+
+  /* Waiting states keep their tempo: a frozen spinner says the opposite of
+     "still working". */
+  .loading-spinner {
+    animation-duration: 800ms !important;
+  }
 }

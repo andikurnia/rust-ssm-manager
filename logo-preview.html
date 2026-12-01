@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SSM Manager — Logo</title>
+<style>
+  :root { --amber: #eba440; --ink: #160e04; --graphite: #110f0c; --paper: #f5f3ef; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--graphite); color: oklch(93% 0.01 85);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    padding: 48px 24px 72px;
+  }
+  .wrap { max-width: 720px; margin: 0 auto; }
+  h1 { font-size: 21px; font-weight: 600; margin: 0 0 4px; }
+  .sub { color: oklch(93% 0.01 85 / 0.65); font-size: 13px; margin: 0 0 32px; }
+  .panel { background: oklch(21% 0.01 78); border: 1px solid oklch(28.5% 0.012 78); border-radius: 6px; padding: 28px; margin-bottom: 20px; }
+  .label { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: oklch(93% 0.01 85 / 0.6); margin-bottom: 16px; }
+  .row { display: flex; align-items: flex-end; gap: 24px; flex-wrap: wrap; }
+  .size { text-align: center; }
+  .size span { display: block; font-size: 11px; color: oklch(93% 0.01 85 / 0.55); margin-top: 8px; }
+  .panels { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  @media (max-width: 560px) { .panels { grid-template-columns: 1fr; } }
+  .swatch { border-radius: 6px; padding: 28px; display: flex; align-items: center; justify-content: center; gap: 14px; }
+  .swatch.dark { background: var(--graphite); border: 1px solid oklch(28.5% 0.012 78); }
+  .swatch.light { background: var(--paper); }
+  .swatch .word { font-size: 16px; font-weight: 600; letter-spacing: -0.01em; }
+  .swatch.dark .word { color: oklch(93% 0.01 85); }
+  .swatch.light .word { color: var(--ink); }
+  .tab {
+    display: inline-flex; align-items: center; gap: 8px;
+    background: oklch(24% 0.01 78); border: 1px solid oklch(28.5% 0.012 78);
+    border-top-left-radius: 8px; border-top-right-radius: 8px;
+    padding: 8px 14px; font-size: 12px; color: oklch(93% 0.01 85 / 0.85);
+    margin-top: 18px;
+  }
+  .chips { display: flex; gap: 16px; flex-wrap: wrap; }
+  .chip { display: flex; align-items: center; gap: 8px; font-size: 12px; font-family: ui-monospace, Menlo, monospace; color: oklch(93% 0.01 85 / 0.75); }
+  .dot { width: 22px; height: 22px; border-radius: 4px; border: 1px solid oklch(28.5% 0.012 78); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>SSM Manager — app logo</h1>
+  <p class="sub">Flat mark in the console identity: signal amber tile, ink prompt. One chevron and one cursor bar — it reads at favicon size.</p>
+
+  <div class="panel">
+    <div class="label">// The mark</div>
+    <div class="row">
+      <div class="size">
+        <svg width="128" height="128" viewBox="0 0 64 64" aria-label="SSM Manager logo">
+          <rect width="64" height="64" rx="14" fill="#eba440"/>
+          <path d="M11 45 L27 29 L11 13" fill="none" stroke="#160e04" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M33 51 H53" fill="none" stroke="#160e04" stroke-width="5.5" stroke-linecap="round"/>
+        </svg>
+        <span>128</span>
+      </div>
+      <div class="size">
+        <svg width="64" height="64" viewBox="0 0 64 64">
+          <rect width="64" height="64" rx="14" fill="#eba440"/>
+          <path d="M11 45 L27 29 L11 13" fill="none" stroke="#160e04" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M33 51 H53" fill="none" stroke="#160e04" stroke-width="5.5" stroke-linecap="round"/>
+        </svg>
+        <span>64</span>
+      </div>
+      <div class="size">
+        <svg width="32" height="32" viewBox="0 0 64 64">
+          <rect width="64" height="64" rx="14" fill="#eba440"/>
+          <path d="M11 45 L27 29 L11 13" fill="none" stroke="#160e04" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M33 51 H53" fill="none" stroke="#160e04" stroke-width="5.5" stroke-linecap="round"/>
+        </svg>
+        <span>32</span>
+      </div>
+      <div class="size">
+        <svg width="16" height="16" viewBox="0 0 64 64">
+          <rect width="64" height="64" rx="14" fill="#eba440"/>
+          <path d="M11 45 L27 29 L11 13" fill="none" stroke="#160e04" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M33 51 H53" fill="none" stroke="#160e04" stroke-width="5.5" stroke-linecap="round"/>
+        </svg>
+        <span>16</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="panels">
+    <div class="panel">
+      <div class="label">// Dark rail</div>
+      <div class="swatch dark">
+        <svg width="36" height="36" viewBox="0 0 64 64">
+          <rect width="64" height="64" rx="14" fill="#eba440"/>
+          <path d="M11 45 L27 29 L11 13" fill="none" stroke="#160e04" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M33 51 H53" fill="none" stroke="#160e04" stroke-width="5.5" stroke-linecap="round"/>
+        </svg>
+        <span class="word">SSM Manager</span>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="label">// Light rail</div>
+      <div class="swatch light">
+        <svg width="36" height="36" viewBox="0 0 64 64">
+          <rect width="64" height="64" rx="14" fill="#eba440"/>
+          <path d="M11 45 L27 29 L11 13" fill="none" stroke="#160e04" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M33 51 H53" fill="none" stroke="#160e04" stroke-width="5.5" stroke-linecap="round"/>
+        </svg>
+        <span class="word">SSM Manager</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="label">// Browser tab (favicon)</div>
+    <div class="tab">
+      <svg width="16" height="16" viewBox="0 0 64 64">
+        <rect width="64" height="64" rx="14" fill="#eba440"/>
+        <path d="M11 45 L27 29 L11 13" fill="none" stroke="#160e04" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M33 51 H53" fill="none" stroke="#160e04" stroke-width="5.5" stroke-linecap="round"/>
+      </svg>
+      SSM Manager
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="label">// Colors</div>
+    <div class="chips">
+      <span class="chip"><span class="dot" style="background:#eba440"></span>#eba440 · signal amber</span>
+      <span class="chip"><span class="dot" style="background:#160e04"></span>#160e04 · ink</span>
+    </div>
+  </div>
+</div>
+</body>
+</html>
