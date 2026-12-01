@@ -14,10 +14,18 @@ export default function Reel({
   onToggle: () => void;
 }) {
   const playerRef = useRef<PlayerRef>(null);
+  const parked = useRef(false);
 
   useEffect(() => {
     const player = playerRef.current;
     if (!player) return;
+    // A reel that starts paused sits on frame 0, which is still inside the
+    // fade-in. Park the first frame on beat one instead, so a reduced-motion
+    // visitor gets the poster rather than an empty screen.
+    if (!parked.current) {
+      parked.current = true;
+      if (paused) player.seekTo(64);
+    }
     if (paused) player.pause();
     else player.play();
   }, [paused]);
@@ -29,7 +37,7 @@ export default function Reel({
           <Player
             ref={playerRef}
             component={Showcase}
-            durationInFrames={330}
+            durationInFrames={400}
             fps={30}
             compositionWidth={1600}
             compositionHeight={900}

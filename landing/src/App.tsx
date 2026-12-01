@@ -326,7 +326,7 @@ export default function App() {
             Inside the window
           </h2>
           <p className="mb-5 max-w-[62ch] text-base-content/70">
-            Status, search, and setup, in that order.
+            Readiness, search, connect, and setup, in that order.
           </p>
           <Suspense fallback={<div className="showcase-frame reel-fallback">Loading the demo…</div>}>
             <Reel paused={paused} onToggle={() => setPaused((value) => !value)} />
