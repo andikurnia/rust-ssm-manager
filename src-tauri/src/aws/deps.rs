@@ -191,10 +191,7 @@ mod tests {
             parse_aws_version("AWS CLI version 2.15.0\naws-cli/2.15.0 Python/3.11 Linux"),
             Some("2.15.0".to_string())
         );
-        assert_eq!(
-            parse_aws_version("bash: aws: command not found"),
-            None
-        );
+        assert_eq!(parse_aws_version("bash: aws: command not found"), None);
         assert_eq!(parse_aws_version("aws-cli/ Python/3"), None);
     }
 

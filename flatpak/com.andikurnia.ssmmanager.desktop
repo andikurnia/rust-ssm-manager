@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=SSM Manager
+Comment=AWS SSM sessions without the CLI
+Exec=ssm-manager
+Icon=com.andikurnia.ssmmanager
+Terminal=false
+Type=Application
+Categories=Development;Network;
+Keywords=aws;ssm;session;terminal;
+StartupWMClass=ssm-manager

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.andikurnia.ssmmanager</id>
+  <metadata_license>MIT</metadata_license>
+  <project_license>MIT</project_license>
+  <name>SSM Manager</name>
+  <summary>AWS SSM sessions without the CLI</summary>
+  <description>
+    <p>
+      Reads your local AWS configuration, reports which profiles can
+      authenticate, lists the SSM-managed instances each profile can reach, and
+      opens an interactive shell on an instance — all from one window.
+    </p>
+  </description>
+  <launchable type="desktop-id">com.andikurnia.ssmmanager.desktop</launchable>
+  <categories>
+    <category>Development</category>
+    <category>Network</category>
+  </categories>
+  <content_rating type="oars-1.1" />
+</component>

@@ -158,7 +158,9 @@ mod tests {
         assert!(is_allowed_url(
             "https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html"
         ));
-        assert!(is_allowed_url("https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip"));
+        assert!(is_allowed_url(
+            "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip"
+        ));
         assert!(is_allowed_url(
             "https://s3.amazonaws.com/session-manager-plugin/downloads/latest/Linux_64bit/session-manager-plugin.rpm"
         ));

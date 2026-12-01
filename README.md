@@ -58,6 +58,68 @@ session, not your configuration.
 - An AWS credential source the SDK can resolve: static keys, SSO, assume-role,
   or `aws login`.
 
+### Build dependencies
+
+Beyond the AWS CLI and the Session Manager plugin, building from source needs
+the toolchains and system libraries for each OS. The Tauri prerequisites are
+upstream; the commands below are what CI installs.
+
+**Linux (Debian / Ubuntu)**
+
+```sh
+sudo apt-get update
+sudo apt-get install -y \
+  build-essential curl wget file pkg-config libssl-dev \
+  libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev \
+  libjavascriptcoregtk-4.1-dev libayatana-appindicator3-dev \
+  librsvg2-dev patchelf
+```
+
+Install Rust with [rustup](https://rustup.rs). Building a `.rpm` also needs
+`rpm`; building the Flatpak needs `flatpak` and `flatpak-builder`.
+
+**Fedora / RHEL / Amazon Linux**
+
+```sh
+sudo dnf install -y \
+  gcc gcc-c++ make curl wget file openssl-devel \
+  webkit2gtk4.1-devel gtk3-devel libsoup3-devel \
+  libappindicator-gtk3-devel librsvg2-devel patchelf
+```
+
+**Arch Linux**
+
+```sh
+sudo pacman -S --needed \
+  base-devel curl wget file openssl \
+  webkit2gtk-4.1 gtk3 libsoup3 libappindicator-gtk3 librsvg patchelf
+```
+
+**macOS**
+
+```sh
+xcode-select --install      # Xcode command line tools (the linker)
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+```
+
+The macOS bundles are universal-friendly: build `--target aarch64-apple-darwin`
+and `--target x86_64-apple-darwin` (see the release workflow). No extra
+libraries are needed beyond the command line tools.
+
+**Windows**
+
+1. Install the **Visual Studio C++ Build Tools** (the "Desktop development with
+   C++" workload) — the MSVC linker is required.
+2. Install Rust from [rustup.rs](https://rustup.rs) (the `x86_64-pc-windows-msvc`
+   toolchain is the default).
+3. Install [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/)
+   — already present on Windows 10/11; the Evergreen Bootstrapper covers older
+   images.
+
+Run the commands in a **Developer PowerShell for VS**. Building the MSI needs
+the WiX toolset, which `cargo tauri build` downloads on first use.
+
+
 ## Logging in
 
 **The app never signs you in.** It only reads what the AWS CLI already cached,
@@ -135,6 +197,80 @@ cargo run --manifest-path src-tauri/Cargo.toml --example probe \
     -- --instances --profile dev --region eu-west-1
 ```
 
+### Testing
+
+Two suites, plus a typecheck:
+
+```sh
+pnpm typecheck        # TypeScript, app and e2e
+pnpm test:rust        # cargo test — unit + integration
+pnpm test:e2e         # Playwright against the real UI
+pnpm test             # all three, in order
+```
+
+**Backend (Rust).** Unit tests live beside the code they cover. The integration
+suite in `src-tauri/tests/aws_profiles.rs` drives the configuration layer
+against a temporary directory instead of `~/.aws`, so every readiness branch
+(login tokens, SSO caches, assume-role chains, logout) is exercised
+deterministically and never touches your real credentials.
+
+**Frontend (Playwright).** The e2e suite runs the actual React app in Chromium
+with Tauri's IPC bridge stubbed (`e2e/support/mock-tauri.ts`), so it needs no
+Rust build, no display server, and runs the same on Linux, macOS and Windows.
+It covers the instance table, pagination, search, tag filtering, the login gate,
+profile switching, sign-in, logout, the embedded terminal, and the
+connect-command confirmation. First run needs the browser:
+
+```sh
+pnpm exec playwright install chromium
+pnpm test:e2e          # or: pnpm test:e2e:ui
+```
+
+## Continuous integration
+
+- **Tests** (`.github/workflows/tests.yml`) run on every push to `main` and on
+  pull requests: Rust fmt + clippy + tests, then frontend typecheck, build and
+  the Playwright suite.
+- **Release** (`.github/workflows/release.yml`) runs only on a `v*.*.*` tag.
+
+### Releasing a version
+
+The tag is the single source of truth. On a tag push, CI stamps that version
+into `package.json`, `tauri.conf.json`, `Cargo.toml` and `Cargo.lock`, builds
+every platform, and uploads to a draft GitHub release. Nothing is pushed to
+`main`.
+
+```sh
+git tag v0.2.0
+git push origin v0.2.0
+```
+
+That produces:
+
+| Platform | Artifacts |
+|---|---|
+| Linux x86_64 | `.deb`, `.rpm`, `.AppImage` |
+| Linux x86_64 | `.flatpak` (built from `flatpak/com.andikurnia.ssmmanager.yml`) |
+| Windows x86_64 | `.msi`, NSIS `.exe` |
+| macOS arm64 | `.dmg`, `.app` |
+| macOS x86_64 | `.dmg`, `.app` |
+
+Prerelease tags (anything with a `-`, e.g. `v0.2.0-rc.1`) are marked as
+prereleases. Review the draft and publish it when the artifacts look right.
+
+**Flatpak notes.** The Flatpak is built from
+`flatpak/com.andikurnia.ssmmanager.yml` on the GNOME runtime. Two sandbox
+limits are worth knowing:
+
+- The **Session Manager plugin is not bundled**, so **Connect** needs it
+  installed outside the sandbox, or must be run from the `.deb`/`.rpm`/AppImage
+  build instead.
+- Opening an **external terminal** is not available inside the sandbox; the
+  embedded **Connect** terminal is the supported path.
+
+The Flatpak has read/write access to `~/.aws` (scoped to that directory) so
+**Log out** can delete cached tokens, exactly as `aws sso logout` does.
+
 ## IAM permissions
 
 Listing and connecting need roughly:
@@ -211,4 +347,11 @@ src-tauri/src/
     instances.rs         DescribeInstanceInformation, search, EC2 tags
     session.rs           StartSession / TerminateSession, plugin discovery
   examples/probe.rs      headless debugging tool
+src-tauri/tests/         integration tests (temporary AWS home)
+e2e/                     Playwright specs and the Tauri IPC mock
+  support/mock-tauri.ts  browser-side stand-in for the IPC bridge
+  support/fixtures.ts    profile, check and instance scenarios
+scripts/set-version.mjs  stamps a release tag into every manifest
+flatpak/                 Flatpak manifest, desktop entry, metainfo
+.github/workflows/       tests.yml (main) and release.yml (tags)
 ```

@@ -15,6 +15,18 @@ dist-ssr
 # Rust
 src-tauri/target/
 
+# Playwright
+test-results/
+playwright-report/
+blob-report/
+.playwright/
+
+# Flatpak build output
+.flatpak-builder/
+flatpak/build-dir/
+flatpak/repo/
+*.flatpak
+
 # Local tooling / stray artifacts
 .commandcode/
 bin/graph

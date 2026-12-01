@@ -111,32 +111,70 @@ fn home_dir() -> Option<PathBuf> {
     env::var_os(var).map(PathBuf::from)
 }
 
-fn aws_dir() -> PathBuf {
-    home_dir()
-        .map(|home| home.join(".aws"))
-        .unwrap_or_else(|| PathBuf::from(".aws"))
+/// Where configuration and cached tokens live on this machine.
+///
+/// Resolved once and passed down rather than re-read at every use, which also
+/// lets tests point the whole pipeline at a temporary directory instead of the
+/// real `~/.aws`.
+#[derive(Clone, Debug)]
+pub struct Paths {
+    pub config: PathBuf,
+    pub credentials: PathBuf,
+    /// The AWS directory itself; `sso/cache` and `login/cache` hang off it.
+    pub aws_dir: PathBuf,
 }
 
-fn config_path() -> PathBuf {
-    env::var_os("AWS_CONFIG_FILE")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| aws_dir().join("config"))
-}
+impl Paths {
+    /// The real locations, honouring `AWS_CONFIG_FILE` and
+    /// `AWS_SHARED_CREDENTIALS_FILE` exactly as the AWS CLI does.
+    pub fn detect() -> Self {
+        let aws_dir = home_dir()
+            .map(|home| home.join(".aws"))
+            .unwrap_or_else(|| PathBuf::from(".aws"));
 
-fn credentials_path() -> PathBuf {
-    env::var_os("AWS_SHARED_CREDENTIALS_FILE")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| aws_dir().join("credentials"))
+        Self {
+            config: env::var_os("AWS_CONFIG_FILE")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| aws_dir.join("config")),
+            credentials: env::var_os("AWS_SHARED_CREDENTIALS_FILE")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| aws_dir.join("credentials")),
+            aws_dir,
+        }
+    }
+
+    /// An explicit set, for tests and for callers that resolve paths themselves.
+    pub fn at(
+        config: impl Into<PathBuf>,
+        credentials: impl Into<PathBuf>,
+        aws_dir: impl Into<PathBuf>,
+    ) -> Self {
+        Self {
+            config: config.into(),
+            credentials: credentials.into(),
+            aws_dir: aws_dir.into(),
+        }
+    }
+
+    fn sso_cache(&self) -> PathBuf {
+        self.aws_dir.join("sso").join("cache")
+    }
+
+    fn login_cache(&self) -> PathBuf {
+        self.aws_dir.join("login").join("cache")
+    }
 }
 
 pub fn env_info() -> AwsEnv {
-    let config = config_path();
-    let credentials = credentials_path();
+    env_info_at(&Paths::detect())
+}
+
+pub fn env_info_at(paths: &Paths) -> AwsEnv {
     AwsEnv {
-        config_path: config.display().to_string(),
-        config_exists: config.is_file(),
-        credentials_path: credentials.display().to_string(),
-        credentials_exists: credentials.is_file(),
+        config_path: paths.config.display().to_string(),
+        config_exists: paths.config.is_file(),
+        credentials_path: paths.credentials.display().to_string(),
+        credentials_exists: paths.credentials.is_file(),
     }
 }
 
@@ -193,9 +231,13 @@ struct ConfigFiles {
 }
 
 fn load_files() -> ConfigFiles {
+    load_files_at(&Paths::detect())
+}
+
+fn load_files_at(paths: &Paths) -> ConfigFiles {
     ConfigFiles {
-        config: read_sections(&config_path()),
-        credentials: read_sections(&credentials_path()),
+        config: read_sections(&paths.config),
+        credentials: read_sections(&paths.credentials),
     }
 }
 
@@ -356,7 +398,11 @@ fn arn_account(arn: &str) -> Option<&str> {
 }
 
 pub fn list() -> Result<Vec<Profile>, String> {
-    Ok(build_profiles(&load_files()))
+    list_at(&Paths::detect())
+}
+
+pub fn list_at(paths: &Paths) -> Result<Vec<Profile>, String> {
+    Ok(build_profiles(&load_files_at(paths)))
 }
 
 /// The `region` a profile declares, if any.
@@ -368,7 +414,11 @@ pub fn region_of(name: &str) -> Option<String> {
 }
 
 pub fn check(name: &str) -> Result<ProfileCheck, String> {
-    let profiles = build_profiles(&load_files());
+    check_at(&Paths::detect(), name)
+}
+
+pub fn check_at(paths: &Paths, name: &str) -> Result<ProfileCheck, String> {
+    let profiles = build_profiles(&load_files_at(paths));
     let profile = profiles
         .iter()
         .find(|p| p.name == name)
@@ -381,7 +431,7 @@ pub fn check(name: &str) -> Result<ProfileCheck, String> {
 
     match profile.kind {
         ProfileKind::Login => match profile.login_session.as_deref() {
-            Some(session_arn) => match login_token(session_arn) {
+            Some(session_arn) => match login_token(paths, session_arn) {
                 Some(token) if token.is_valid || token.can_refresh => {
                     ready = true;
                     headline = "Signed in with `aws login`".to_string();
@@ -430,7 +480,7 @@ pub fn check(name: &str) -> Result<ProfileCheck, String> {
         }
         ProfileKind::Sso | ProfileKind::SsoSession => {
             match profile.sso_start_url.as_deref() {
-                Some(url) if !url.is_empty() => match cached_token(url) {
+                Some(url) if !url.is_empty() => match cached_token(paths, url) {
                     Some(token) if token.is_valid => {
                         ready = true;
                         headline = "SSO token cached".to_string();
@@ -504,7 +554,11 @@ pub fn check(name: &str) -> Result<ProfileCheck, String> {
 /// exactly as the CLI would. Static keys and broken chains have no cached
 /// session; they resolve to `Ok(0)` without touching anything.
 pub fn logout(name: &str) -> Result<usize, String> {
-    let profiles = build_profiles(&load_files());
+    logout_at(&Paths::detect(), name)
+}
+
+pub fn logout_at(paths: &Paths, name: &str) -> Result<usize, String> {
+    let profiles = build_profiles(&load_files_at(paths));
     let profile = profiles
         .iter()
         .find(|p| p.name == name)
@@ -515,18 +569,15 @@ pub fn logout(name: &str) -> Result<usize, String> {
             let Some(session_arn) = profile.login_session.as_deref() else {
                 return Ok(0);
             };
-            Ok(delete_cached_files(
-                aws_dir().join("login").join("cache"),
-                |value| {
-                    value
-                        .get("idToken")
-                        .and_then(Value::as_str)
-                        .and_then(jwt_claims)
-                        .is_some_and(|claims| {
-                            claims.get("session_arn").and_then(Value::as_str) == Some(session_arn)
-                        })
-                },
-            ))
+            Ok(delete_cached_files(paths.login_cache(), |value| {
+                value
+                    .get("idToken")
+                    .and_then(Value::as_str)
+                    .and_then(jwt_claims)
+                    .is_some_and(|claims| {
+                        claims.get("session_arn").and_then(Value::as_str) == Some(session_arn)
+                    })
+            }))
         }
         ProfileKind::Sso | ProfileKind::SsoSession => {
             let Some(start_url) = profile
@@ -536,10 +587,9 @@ pub fn logout(name: &str) -> Result<usize, String> {
             else {
                 return Ok(0);
             };
-            Ok(delete_cached_files(
-                aws_dir().join("sso").join("cache"),
-                |value| value.get("startUrl").and_then(Value::as_str) == Some(start_url),
-            ))
+            Ok(delete_cached_files(paths.sso_cache(), |value| {
+                value.get("startUrl").and_then(Value::as_str) == Some(start_url)
+            }))
         }
         ProfileKind::Static | ProfileKind::AssumeRole | ProfileKind::Incomplete => Ok(0),
     }
@@ -616,7 +666,11 @@ pub(crate) fn shell_safe(value: &str) -> bool {
 /// Re-reads configuration rather than accepting a command, so the IPC surface
 /// cannot be used to run something arbitrary.
 pub fn launch_command_for(name: &str) -> Option<String> {
-    build_profiles(&load_files())
+    launch_command_for_at(&Paths::detect(), name)
+}
+
+pub fn launch_command_for_at(paths: &Paths, name: &str) -> Option<String> {
+    build_profiles(&load_files_at(paths))
         .iter()
         .find(|profile| profile.name == name)
         .and_then(launch_command)
@@ -700,8 +754,8 @@ struct CachedToken {
 }
 
 /// Looks in `~/.aws/sso/cache` for the newest cached token for `start_url`.
-fn cached_token(start_url: &str) -> Option<CachedToken> {
-    let dir = aws_dir().join("sso").join("cache");
+fn cached_token(paths: &Paths, start_url: &str) -> Option<CachedToken> {
+    let dir = paths.sso_cache();
     let mut newest: Option<String> = None;
 
     for entry in fs::read_dir(dir).ok()? {
@@ -741,8 +795,8 @@ fn cached_token(start_url: &str) -> Option<CachedToken> {
 
 /// `aws login` keeps its session in `~/.aws/login/cache`; the id token is a
 /// JWT whose claims say which session ARN it belongs to and when it expires.
-fn login_token(session_arn: &str) -> Option<CachedToken> {
-    let dir = aws_dir().join("login").join("cache");
+fn login_token(paths: &Paths, session_arn: &str) -> Option<CachedToken> {
+    let dir = paths.login_cache();
 
     for entry in fs::read_dir(dir).ok()? {
         let path = entry.ok()?.path();
@@ -874,15 +928,24 @@ sso_region = eu-west-1
 
     #[test]
     fn deletes_only_matching_cache_files() {
-        let dir = std::env::temp_dir().join(format!("ssm-manager-logout-test-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("ssm-manager-logout-test-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
 
         let matching = dir.join("session.json");
         let foreign = dir.join("other.json");
         let junk = dir.join("registration.txt");
-        fs::write(&matching, r#"{"startUrl":"https://corp.awsapps.com/start"}"#).unwrap();
-        fs::write(&foreign, r#"{"startUrl":"https://elsewhere.awsapps.com/start"}"#).unwrap();
+        fs::write(
+            &matching,
+            r#"{"startUrl":"https://corp.awsapps.com/start"}"#,
+        )
+        .unwrap();
+        fs::write(
+            &foreign,
+            r#"{"startUrl":"https://elsewhere.awsapps.com/start"}"#,
+        )
+        .unwrap();
         fs::write(&junk, "{}").unwrap();
 
         let deleted = delete_cached_files(dir.clone(), |value| {

@@ -115,7 +115,6 @@ pub async fn search(profile: &str, region: &str, query: &str) -> Result<Vec<SsmI
         .await
         .map_err(|err| client::explain(profile, &err))?;
 
-    let terms = terms(query);
     let mut seen = HashSet::new();
     let mut candidates: Vec<SsmInstance> = Vec::new();
 
@@ -130,6 +129,17 @@ pub async fn search(profile: &str, region: &str, query: &str) -> Result<Vec<SsmI
     // fleet is tagged here rather than only the rows that survive filtering.
     attach_tags(&config, &mut candidates).await;
 
+    Ok(select_matches(query, &candidates))
+}
+
+/// The rows of `candidates` a query selects.
+///
+/// Every whitespace-separated term must appear. A strict substring pass runs
+/// first; only when it finds nothing does the looser subsequence pass run, so
+/// `web01` still resolves `web-server-01` without weakening the exact matches
+/// that already worked. An empty query keeps every row.
+fn select_matches(query: &str, candidates: &[SsmInstance]) -> Vec<SsmInstance> {
+    let terms = terms(query);
     let haystacks: Vec<String> = candidates.iter().map(searchable).collect();
 
     let pick = |loose: bool| -> Vec<SsmInstance> {
@@ -150,15 +160,15 @@ pub async fn search(profile: &str, region: &str, query: &str) -> Result<Vec<SsmI
     };
 
     if terms.is_empty() {
-        return Ok(pick(false));
+        return pick(false);
     }
 
     let strict = pick(false);
     if !strict.is_empty() {
-        return Ok(strict);
+        return strict;
     }
 
-    Ok(pick(true))
+    pick(true)
 }
 
 /// A literal `key=value` query, which `DescribeInstanceInformation` can filter
@@ -477,5 +487,86 @@ mod tests {
 
         let keys: Vec<&str> = tags.iter().map(|tag| tag.key.as_str()).collect();
         assert_eq!(keys, vec!["Name", "env", "zone"]);
+    }
+
+    fn ids(instances: &[SsmInstance]) -> Vec<&str> {
+        instances
+            .iter()
+            .map(|instance| instance.instance_id.as_str())
+            .collect()
+    }
+
+    #[test]
+    fn empty_query_returns_everything() {
+        let fleet = vec![
+            instance("i-1", "web-01", "10.0.0.1"),
+            instance("i-2", "db-01", "10.0.0.2"),
+        ];
+        assert_eq!(ids(&select_matches("", &fleet)), vec!["i-1", "i-2"]);
+        assert_eq!(ids(&select_matches("   ", &fleet)), vec!["i-1", "i-2"]);
+    }
+
+    #[test]
+    fn strict_substring_matches_win() {
+        let fleet = vec![
+            instance("i-1", "web-01", "10.0.0.1"),
+            instance("i-2", "db-01", "10.0.0.2"),
+        ];
+
+        assert_eq!(ids(&select_matches("web", &fleet)), vec!["i-1"]);
+        assert_eq!(ids(&select_matches("10.0.0.2", &fleet)), vec!["i-2"]);
+        // Case-insensitive.
+        assert_eq!(ids(&select_matches("WEB", &fleet)), vec!["i-1"]);
+        // No match at all.
+        assert!(select_matches("zzz", &fleet).is_empty());
+    }
+
+    #[test]
+    fn select_matches_requires_every_term() {
+        let fleet = vec![
+            instance("i-1", "web-01", "10.0.0.1"),
+            instance("i-2", "web-02", "10.0.0.9"),
+        ];
+
+        assert_eq!(ids(&select_matches("web 01", &fleet)), vec!["i-1"]);
+        assert_eq!(ids(&select_matches("web 9", &fleet)), vec!["i-2"]);
+        assert!(select_matches("web 7", &fleet).is_empty());
+    }
+
+    #[test]
+    fn loose_pass_only_runs_when_strict_finds_nothing() {
+        let fleet = vec![
+            // `web01` is a subsequence of this host but not a substring.
+            instance("i-1", "web-server-01", "10.0.0.1"),
+            instance("i-2", "web01", "10.0.0.2"),
+        ];
+
+        // `web01` matches i-2 strictly, so the loose pass never runs and i-1
+        // (which would also match loosely) is correctly absent.
+        assert_eq!(ids(&select_matches("web01", &fleet)), vec!["i-2"]);
+
+        // With no strict match anywhere, the loose pass recovers i-1.
+        let only_loose = vec![instance("i-1", "web-server-01", "10.0.0.1")];
+        assert_eq!(ids(&select_matches("web01", &only_loose)), vec!["i-1"]);
+    }
+
+    #[test]
+    fn matches_a_tag_value() {
+        let mut fleet = vec![
+            instance("i-1", "web-01", "10.0.0.1"),
+            instance("i-2", "db-01", "10.0.0.2"),
+        ];
+        fleet[0].tags.push(InstanceTag {
+            key: "Env".to_string(),
+            value: Some("prod".to_string()),
+        });
+        fleet[1].tags.push(InstanceTag {
+            key: "Env".to_string(),
+            value: Some("staging".to_string()),
+        });
+
+        assert_eq!(ids(&select_matches("Env=prod", &fleet)), vec!["i-1"]);
+        assert_eq!(ids(&select_matches("prod", &fleet)), vec!["i-1"]);
+        assert_eq!(ids(&select_matches("env=staging", &fleet)), vec!["i-2"]);
     }
 }

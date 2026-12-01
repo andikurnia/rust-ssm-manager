@@ -1,0 +1,68 @@
+id: com.andikurnia.ssmmanager
+runtime: org.gnome.Platform
+runtime-version: "46"
+sdk: org.gnome.Sdk
+command: ssm-manager
+
+# Tauri links WebKitGTK, which the GNOME runtime provides. Native builds need
+# the Rust and Node SDK extensions; both are installed by CI before building.
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+  - org.freedesktop.Sdk.Extension.node22
+
+finish-args:
+  # The app calls AWS APIs and opens SSM sessions over the network.
+  - --share=network
+  # A desktop webview: needs a display and the compositor's IPC channel.
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  # Read the AWS configuration and cached tokens, and delete them on Log out —
+  # the same `aws sso logout` effect. Scoped to ~/.aws only.
+  - --filesystem=~/.aws
+  - --talk-name=org.freedesktop.Notifications
+
+build-options:
+  append-path: /usr/lib/sdk/rust-stable/bin:/usr/lib/sdk/node22/bin
+  env:
+    CARGO_HOME: /run/build/ssm-manager/cargo
+
+modules:
+  - name: ssm-manager
+    buildsystem: simple
+    # Flatpak owns the packaging, so Tauri runs with `--no-bundle`. The node22
+    # SDK extension ships Node and corepack; pnpm is enabled through corepack
+    # so the version pinned in package.json is honoured.
+    build-commands:
+      - corepack enable
+      - corepack prepare --activate
+      - pnpm install --frozen-lockfile
+      - pnpm exec tauri build --no-bundle
+      - install -Dm755 src-tauri/target/release/ssm-manager /app/bin/ssm-manager
+      - install -Dm644 flatpak/com.andikurnia.ssmmanager.desktop
+        /app/share/applications/com.andikurnia.ssmmanager.desktop
+      - install -Dm644 flatpak/com.andikurnia.ssmmanager.metainfo.xml
+        /app/share/metainfo/com.andikurnia.ssmmanager.metainfo.xml
+      - install -Dm644 src-tauri/icons/32x32.png
+        /app/share/icons/hicolor/32x32/apps/com.andikurnia.ssmmanager.png
+      - install -Dm644 src-tauri/icons/128x128.png
+        /app/share/icons/hicolor/128x128/apps/com.andikurnia.ssmmanager.png
+      - install -Dm644 src-tauri/icons/128x128@2x.png
+        /app/share/icons/hicolor/256x256/apps/com.andikurnia.ssmmanager.png
+    sources:
+      - type: dir
+        path: ..
+        # Keep the build sandbox to source only; the dependency install steps
+        # re-create node_modules and target from scratch.
+        skip:
+          - .git
+          - node_modules
+          - dist
+          - test-results
+          - playwright-report
+          - src-tauri/target
+          - src-tauri/gen
+          - .flatpak-builder
+          - flatpak/build-dir
+          - flatpak/repo
