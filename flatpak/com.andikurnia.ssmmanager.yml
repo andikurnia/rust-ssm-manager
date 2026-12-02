@@ -1,6 +1,9 @@
 id: com.andikurnia.ssmmanager
 runtime: org.gnome.Platform
-runtime-version: "46"
+# GNOME 47 sits on the freedesktop 23.08 line's successor (24.08), which is
+# where org.freedesktop.Sdk.Extension.node22 actually exists; GNOME 46's
+# 23.08 branch has no node22 extension (proven by the CI failure) and is EOL.
+runtime-version: "47"
 sdk: org.gnome.Sdk
 command: ssm-manager
 
