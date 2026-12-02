@@ -27,7 +27,7 @@ finish-args:
   - --talk-name=org.freedesktop.Notifications
 
 build-options:
-  append-path: /usr/lib/sdk/rust-stable/bin:/usr/lib/sdk/node22/bin
+  append-path: /usr/lib/sdk/rust-stable/bin:/usr/lib/sdk/node22/bin:/run/build/ssm-manager/bin
   # The build runs corepack/pnpm and cargo fetch inside the sandbox, which
   # blocks network by default. build-args is the only place that access can
   # be granted (it is passed to `flatpak build --share=network`); the flag is
@@ -37,16 +37,25 @@ build-options:
     - --share=network
   env:
     CARGO_HOME: /run/build/ssm-manager/cargo
+    # The sandbox has no writable home, so every tool cache lives in the
+    # build dir: corepack downloads pnpm here, node and pnpm keep theirs.
+    COREPACK_HOME: /run/build/ssm-manager/corepack
+    XDG_CACHE_HOME: /run/build/ssm-manager/cache
+    XDG_DATA_HOME: /run/build/ssm-manager/data
 
 modules:
   - name: ssm-manager
     buildsystem: simple
     # Flatpak owns the packaging, so Tauri runs with `--no-bundle`. The node22
     # SDK extension ships Node and corepack; pnpm is enabled through corepack
-    # so the version pinned in package.json is honoured.
+    # so the version pinned in package.json is honoured. The SDK's bin dir is
+    # read-only inside the sandbox (a plain `corepack enable` dies on EROFS),
+    # so the shims land in the build dir, which append-path puts on PATH; the
+    # shim resolves packageManager from package.json on first use, so no
+    # separate prepare step is needed.
     build-commands:
-      - corepack enable
-      - corepack prepare --activate
+      - mkdir -p /run/build/ssm-manager/bin
+      - corepack enable --install-directory /run/build/ssm-manager/bin
       - pnpm install --frozen-lockfile
       - pnpm exec tauri build --no-bundle
       - install -Dm755 src-tauri/target/release/ssm-manager /app/bin/ssm-manager
