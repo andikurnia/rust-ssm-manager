@@ -12,7 +12,7 @@ export const en = {
   "nav.sections": "Sections",
   "nav.workflow": "Workflow",
   "nav.features": "Features",
-  "nav.run": "Run it",
+  "nav.run": "Install",
   "theme.group": "Color theme",
   "theme.dark": "Dark theme",
   "theme.light": "Light theme",
@@ -103,12 +103,11 @@ export const en = {
   "skins.dark": "Dark",
   "skins.light": "Light",
 
-  // Run it
-  "run.title": "Run it",
+  // Install
+  "run.title": "Install",
   "run.lead":
-    "Rust, Tauri, and the AWS credential cache you already have. No CLI wrapping, no agents.",
-  "run.copy": "Copy",
-  "run.copied": "Copied",
+    "Prebuilt packages for Linux, Windows, and macOS. Install one and sign in with the AWS credential cache you already have. No CLI wrapping, no agents.",
+  "run.download": "Download from GitHub Releases",
 
   // Support
   "support.body":

@@ -39,12 +39,15 @@ function DonateButton({ theme }: { theme: LandingTheme }) {
   );
 }
 
-const COMMAND = [
-  "git clone https://github.com/andikurnia/rust-ssm-manager.git",
-  "cd rust-ssm-manager",
-  "pnpm install",
-  "pnpm tauri dev",
-].join("\n");
+const RELEASES = "https://github.com/andikurnia/rust-ssm-manager/releases";
+
+/** What each platform picks up from the releases page. OS names and file
+ *  extensions are literal — they are product names and machine values. */
+const PACKAGES: { platform: string; packages: string }[] = [
+  { platform: "Linux (x86_64)", packages: ".deb, .rpm, .AppImage, .flatpak" },
+  { platform: "Windows", packages: ".exe, .msi" },
+  { platform: "macOS", packages: ".dmg" },
+];
 
 /** The session loop, in order; the copy itself lives in `locales/`. */
 const WORKFLOW: { title: MsgKey; line: MsgKey }[] = [
@@ -85,7 +88,6 @@ export default function App() {
   const [paused, setPaused] = useState(() =>
     window.matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
-  const [copied, setCopied] = useState(false);
   // Applied during the initializer so a saved "light" never flashes dark.
   const [theme, setTheme] = useState<LandingTheme>(() => {
     let saved: string | null = null;
@@ -147,28 +149,6 @@ export default function App() {
 
     return () => observer.disconnect();
   }, []);
-
-  const copyCommand = () => {
-    const done = () => {
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1400);
-    };
-    if (navigator.clipboard?.writeText) {
-      navigator.clipboard.writeText(COMMAND).then(done).catch(done);
-    } else {
-      const area = document.createElement("textarea");
-      area.value = COMMAND;
-      document.body.appendChild(area);
-      area.select();
-      try {
-        document.execCommand("copy");
-      } catch {
-        /* nothing else to try */
-      }
-      area.remove();
-      done();
-    }
-  };
 
   return (
     <>
@@ -414,19 +394,28 @@ export default function App() {
           <p className="mb-5 max-w-[62ch] text-base-content/70">
             {t("run.lead")}
           </p>
-          <div className="flex max-w-[640px] items-start gap-2.5 rounded-box border border-base-300 bg-base-200 p-4">
-            <pre className="m-0 min-w-0 flex-1 whitespace-pre-wrap break-all font-mono text-[13px] leading-[1.7]">
-              <span className="select-none text-base-content/45">$ </span>
-              {COMMAND.split("\n").join("\n$ ")}
-            </pre>
-            <button
-              type="button"
-              className={`btn btn-ghost btn-xs${copied ? " border-success/50 text-success" : " border-base-300 text-base-content/75"}`}
-              onClick={copyCommand}
-            >
-              {copied ? t("run.copied") : t("run.copy")}
-            </button>
-          </div>
+          <a
+            className="btn btn-primary gap-2"
+            href={RELEASES}
+            target="_blank"
+            rel="noopener"
+          >
+            <GitHubIcon />
+            {t("run.download")}
+          </a>
+          <dl className="mt-6 flex max-w-[640px] flex-col">
+            {PACKAGES.map((row) => (
+              <div
+                key={row.platform}
+                className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 border-t border-base-300 py-2.5 text-[13.5px]"
+              >
+                <dt>{row.platform}</dt>
+                <dd className="font-mono text-[13px] text-base-content/75">
+                  {row.packages}
+                </dd>
+              </div>
+            ))}
+          </dl>
         </section>
 
         <section

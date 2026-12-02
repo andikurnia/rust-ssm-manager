@@ -12,7 +12,7 @@ export const ja: Record<MsgKey, string> = {
   "nav.sections": "セクション",
   "nav.workflow": "ワークフロー",
   "nav.features": "機能",
-  "nav.run": "実行",
+  "nav.run": "インストール",
   "theme.group": "カラーテーマ",
   "theme.dark": "ダークテーマ",
   "theme.light": "ライトテーマ",
@@ -105,12 +105,11 @@ export const ja: Record<MsgKey, string> = {
   "skins.dark": "ダーク",
   "skins.light": "ライト",
 
-  // Run it
-  "run.title": "実行",
+  // Install
+  "run.title": "インストール",
   "run.lead":
-    "Rust、Tauri、そしてお手持ちの AWS 資格情報キャッシュ。CLI のラッパーもエージェントもありません。",
-  "run.copy": "コピー",
-  "run.copied": "コピーしました",
+    "Linux、Windows、macOS 向けのビルド済みパッケージをインストールし、お手持ちの AWS 資格情報キャッシュでサインインできます。CLI のラッパーもエージェントもありません。",
+  "run.download": "GitHub Releases からダウンロード",
 
   // Support
   "support.body":
