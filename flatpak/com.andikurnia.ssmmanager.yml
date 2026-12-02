@@ -25,6 +25,13 @@ finish-args:
 
 build-options:
   append-path: /usr/lib/sdk/rust-stable/bin:/usr/lib/sdk/node22/bin
+  # The build runs corepack/pnpm and cargo fetch inside the sandbox, which
+  # blocks network by default. build-args is the only place that access can
+  # be granted (it is passed to `flatpak build --share=network`); the flag is
+  # not a flatpak-builder option. A Flathub submission would vendor these
+  # sources instead.
+  build-args:
+    - --share=network
   env:
     CARGO_HOME: /run/build/ssm-manager/cargo
 

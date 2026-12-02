@@ -186,12 +186,11 @@ jobs:
 
       - name: Build the Flatpak
         run: |
-          # flatpak-builder sandboxes the build and blocks network by default;
-          # the install steps below fetch npm and cargo dependencies, so share
-          # it for this build. (A Flathub submission would vendor them instead.)
+          # Network for the build commands is granted in the manifest
+          # (build-args: --share=network) — flatpak-builder itself has no
+          # such option. (A Flathub submission would vend the sources instead.)
           flatpak-builder \
             --user \
-            --share=network \
             --install-deps-from=flathub \
             --force-clean \
             --repo=flatpak/repo \
