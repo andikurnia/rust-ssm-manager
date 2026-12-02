@@ -7,10 +7,14 @@ runtime-version: "47"
 sdk: org.gnome.Sdk
 command: ssm-manager
 
-# Tauri links WebKitGTK, which the GNOME runtime provides. Native builds need
-# the Rust and Node SDK extensions; both are installed by CI before building.
+# Tauri links WebKitGTK, which the GNOME runtime provides. The Node SDK
+# extension is installed by CI before building; Rust comes from rustup (see
+# build-commands) because the extension's branch is frozen too low.
 sdk-extensions:
-  - org.freedesktop.Sdk.Extension.rust-stable
+  # rust-stable is deliberately absent: the 24.08 branch froze at rustc 1.89
+  # when it went EOL, and the locked deps (tauri 2.13) need 1.92. The build
+  # installs current stable with rustup instead, matching the dtolnay
+  # stable toolchain the deb/msi jobs use.
   - org.freedesktop.Sdk.Extension.node22
 
 finish-args:
@@ -27,7 +31,7 @@ finish-args:
   - --talk-name=org.freedesktop.Notifications
 
 build-options:
-  append-path: /usr/lib/sdk/rust-stable/bin:/usr/lib/sdk/node22/bin:/run/build/ssm-manager/bin
+  append-path: /usr/lib/sdk/node22/bin:/run/build/ssm-manager/bin:/run/build/ssm-manager/cargo/bin
   # The build runs corepack/pnpm and cargo fetch inside the sandbox, which
   # blocks network by default. build-args is the only place that access can
   # be granted (it is passed to `flatpak build --share=network`); the flag is
@@ -37,6 +41,7 @@ build-options:
     - --share=network
   env:
     CARGO_HOME: /run/build/ssm-manager/cargo
+    RUSTUP_HOME: /run/build/ssm-manager/rustup
     # The sandbox has no writable home, so every tool cache lives in the
     # build dir: corepack downloads pnpm here, node and pnpm keep theirs.
     COREPACK_HOME: /run/build/ssm-manager/corepack
@@ -54,6 +59,12 @@ modules:
     # shim resolves packageManager from package.json on first use, so no
     # separate prepare step is needed.
     build-commands:
+      # Current stable Rust, fetched because the SDK extension's branch is
+      # frozen below what the locked dependencies require. Downloaded to a
+      # file first so a failed fetch fails the build instead of feeding an
+      # empty script to sh. rustup's shims land in $CARGO_HOME/bin, which
+      # append-path puts ahead of anything else.
+      - curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs -o rustup-init.sh && sh rustup-init.sh -y --profile minimal --default-toolchain stable
       - mkdir -p /run/build/ssm-manager/bin
       - corepack enable --install-directory /run/build/ssm-manager/bin
       - pnpm install --frozen-lockfile
