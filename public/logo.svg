@@ -1,5 +1,68 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="SSM Manager">
-  <rect width="64" height="64" rx="14" fill="#eba440"/>
-  <path d="M11 45 L27 29 L11 13" fill="none" stroke="#160e04" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M33 51 H53" fill="none" stroke="#160e04" stroke-width="5.5" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-labelledby="ssm-title-clean ssm-desc-clean">
+  <title id="ssm-title-clean">Rust AWS Systems Manager (SSM) Light Theme Application Icon</title>
+  <desc id="ssm-desc-clean">A clean, non-overlapping light-themed icon featuring dark charcoal server racks with an automation gear on the upper half, and a dedicated SSM terminal bar at the bottom.</desc>
+
+  <defs>
+    
+    <linearGradient id="light-bg-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ebe7e1" />
+      <stop offset="100%" stop-color="#dfdad2" />
+    </linearGradient>
+
+    
+    <linearGradient id="amber-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#eba440" />
+      <stop offset="100%" stop-color="#d48c2a" />
+    </linearGradient>
+
+    
+    <filter id="light-drop-shadow" x="-10%" y="-10%" width="125%" height="125%">
+      <feDropShadow dx="0" dy="2" stdDeviation="1.8" flood-color="#110f0c" flood-opacity="0.16" />
+    </filter>
+  </defs>
+
+  
+  <rect x="8" y="8" width="112" height="112" rx="24" fill="url(#light-bg-grad)" />
+  
+  
+  <rect x="8.75" y="8.75" width="110.5" height="110.5" rx="23.25" fill="none" stroke="#2d2924" stroke-opacity="0.22" stroke-width="1.5" />
+
+  
+  <g stroke="#2d2924" stroke-opacity="0.4" stroke-width="2.5" stroke-linecap="round">
+    <line x1="34" y1="34" x2="24" y2="34" />
+    <circle cx="22.5" cy="34" r="2.5" fill="#eba440" stroke="none" />
+    
+    <line x1="34" y1="56" x2="24" y2="56" />
+    <circle cx="22.5" cy="56" r="2.5" fill="#65c281" stroke="none" />
+  </g>
+
+  
+  <g filter="url(#light-drop-shadow)">
+    
+    <rect x="34" y="25" width="42" height="18" rx="4" fill="#1b1813" />
+    <circle cx="42.5" cy="34" r="2.3" fill="#65c281" />
+    <circle cx="50" cy="34" r="2.3" fill="#eba440" />
+    <rect x="58" y="32.5" width="12" height="3" rx="1.5" fill="#ebe7e1" fill-opacity="0.25" />
+
+    
+    <rect x="34" y="47" width="42" height="18" rx="4" fill="#1b1813" />
+    <circle cx="42.5" cy="56" r="2.3" fill="#65c281" />
+    <circle cx="50" cy="56" r="2.3" fill="#ebe7e1" fill-opacity="0.25" />
+    <rect x="58" y="54.5" width="10" height="3" rx="1.5" fill="#ebe7e1" fill-opacity="0.25" />
+
+    
+    <g transform="translate(93, 45)">
+      
+      <path d="M-2.8,-14.5 L2.8,-14.5 L3.6,-11.2 C4.9,-10.8 6.1,-10.1 7.1,-9.2 L10.3,-10.3 L13.1,-5.5 L10.5,-3.3 C10.8,-2.2 10.9,-1.1 10.9,0 C10.9,1.1 10.8,2.2 10.5,3.3 L13.1,5.5 L10.3,10.3 L7.1,9.2 C6.1,10.1 4.9,10.8 3.6,11.2 L2.8,14.5 L-2.8,14.5 L-3.6,11.2 C-4.9,10.8 -6.1,10.1 -7.1,9.2 L-10.3,10.3 L-13.1,5.5 L-10.5,3.3 C-10.8,2.2 -10.9,1.1 -10.9,0 C-10.9,-1.1 -10.8,-2.2 -10.5,-3.3 L-13.1,-5.5 L-10.3,-10.3 L-7.1,-9.2 C-6.1,-10.1 -4.9,-10.8 -3.6,-11.2 Z" fill="url(#amber-grad)" />
+      
+      <circle cx="0" cy="0" r="4.5" fill="#1b1813" />
+    </g>
+
+    
+    <rect x="22" y="73" width="84" height="28" rx="5" fill="#2d2924" />
+    
+    <polyline points="38,83 43,87 38,91" fill="none" stroke="#65c281" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+    
+    <text x="50" y="92.5" fill="#ebe7e1" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-weight="800" font-size="16" letter-spacing="1.5">SSM</text>
+  </g>
 </svg>
