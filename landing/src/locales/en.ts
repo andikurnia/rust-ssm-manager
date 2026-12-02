@@ -23,7 +23,7 @@ export const en = {
   "hero.tagline": "AWS SSM sessions without the CLI",
   "hero.body":
     "A desktop window for opening Session Manager shells: it tells you when a profile is ready before you touch a terminal, runs sign-in and sessions inside the app, finds any managed instance worth connecting to, and ships in English and Japanese.",
-  "hero.viewOnGitHub": "View on GitHub",
+  "hero.download": "Download {{version}}",
   "donate.alt": "Donate with PayPal",
 
   // Workflow

@@ -40,6 +40,9 @@ function DonateButton({ theme }: { theme: LandingTheme }) {
 }
 
 const RELEASES = "https://github.com/andikurnia/rust-ssm-manager/releases";
+const RELEASES_LATEST = `${RELEASES}/latest`;
+const RELEASES_API =
+  "https://api.github.com/repos/andikurnia/rust-ssm-manager/releases/latest";
 
 /** What each platform picks up from the releases page. OS names and file
  *  extensions are literal — they are product names and machine values. */
@@ -83,11 +86,40 @@ function revealTheme(origin: HTMLElement, apply: () => void) {
   transition.finished.catch(() => {});
 }
 
+/** The published release's tag, so the hero names the build it hands over.
+ *  The stamped manifest version stands in until the API answers, and stays
+ *  when it never does (offline, rate limited): a label, never a broken state. */
+function useLatestRelease(): string {
+  const [tag, setTag] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(RELEASES_API);
+        if (!res.ok) return;
+        const data = (await res.json()) as { tag_name?: unknown };
+        if (!cancelled && typeof data.tag_name === "string") {
+          setTag(data.tag_name);
+        }
+      } catch {
+        /* the fallback label stands */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  return tag ?? __FALLBACK_VERSION__;
+}
+
 export default function App() {
   const { t, lang, setLang } = useI18n();
   const [paused, setPaused] = useState(() =>
     window.matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
+  const latestRelease = useLatestRelease();
   // Applied during the initializer so a saved "light" never flashes dark.
   const [theme, setTheme] = useState<LandingTheme>(() => {
     let saved: string | null = null;
@@ -307,12 +339,12 @@ export default function App() {
             >
               <a
                 className="btn btn-primary gap-2"
-                href="https://github.com/andikurnia/rust-ssm-manager"
+                href={RELEASES_LATEST}
                 target="_blank"
                 rel="noopener"
               >
                 <GitHubIcon />
-                {t("hero.viewOnGitHub")}
+                {t("hero.download", { version: latestRelease })}
               </a>
               <DonateButton theme={theme} />
             </div>

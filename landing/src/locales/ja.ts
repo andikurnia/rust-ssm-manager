@@ -23,7 +23,7 @@ export const ja: Record<MsgKey, string> = {
   "hero.tagline": "CLI なしの AWS SSM セッション",
   "hero.body":
     "Session Manager のシェルを開くデスクトップウィンドウ。ターミナルに触れる前にプロファイルの準備状況を伝え、サインインとセッションはアプリの中で実行し、接続したいマネージドインスタンスをどこでも探せます。UI は英語と日本語に対応しています。",
-  "hero.viewOnGitHub": "GitHub で見る",
+  "hero.download": "{{version}} をダウンロード",
   "donate.alt": "PayPal で寄付",
 
   // Workflow
