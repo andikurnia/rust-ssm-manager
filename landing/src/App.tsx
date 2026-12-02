@@ -44,12 +44,44 @@ const RELEASES_LATEST = `${RELEASES}/latest`;
 const RELEASES_API =
   "https://api.github.com/repos/andikurnia/rust-ssm-manager/releases/latest";
 
-/** What each platform picks up from the releases page. OS names and file
- *  extensions are literal — they are product names and machine values. */
-const PACKAGES: { platform: string; packages: string }[] = [
-  { platform: "Linux (x86_64)", packages: ".deb, .rpm, .AppImage, .flatpak" },
-  { platform: "Windows", packages: ".exe, .msi" },
-  { platform: "macOS", packages: ".dmg" },
+/** One artifact on the release: its label and which asset name it matches. */
+type PackageAsset = {
+  /** Shown as the link text — a file extension, e.g. ".deb". */
+  ext: string;
+  /** Optional qualifier before the extension, e.g. "Apple Silicon". */
+  note?: string;
+  /** Matches the asset's file name on the latest release. */
+  re: RegExp;
+};
+
+/** What each platform downloads. OS names and extensions are literal — they
+ *  are product names and machine values. Rows render as plain text until the
+ *  release API hands over the real asset URLs, and stay plain for any asset
+ *  that is not on the release (a missing flatpak, say). */
+const PACKAGES: { platform: string; assets: PackageAsset[] }[] = [
+  {
+    platform: "Linux (x86_64)",
+    assets: [
+      { ext: ".deb", re: /\.deb$/ },
+      { ext: ".rpm", re: /\.rpm$/ },
+      { ext: ".AppImage", re: /\.appimage$/i },
+      { ext: ".flatpak", re: /\.flatpak$/i },
+    ],
+  },
+  {
+    platform: "Windows",
+    assets: [
+      { ext: ".exe", re: /\.exe$/ },
+      { ext: ".msi", re: /\.msi$/ },
+    ],
+  },
+  {
+    platform: "macOS",
+    assets: [
+      { ext: ".dmg", note: "Apple Silicon", re: /aarch64.*\.dmg$/i },
+      { ext: ".dmg", note: "Intel", re: /x64.*\.dmg$/i },
+    ],
+  },
 ];
 
 /** The session loop, in order; the copy itself lives in `locales/`. */
@@ -86,11 +118,16 @@ function revealTheme(origin: HTMLElement, apply: () => void) {
   transition.finished.catch(() => {});
 }
 
-/** The published release's tag, so the hero names the build it hands over.
- *  The stamped manifest version stands in until the API answers, and stays
- *  when it never does (offline, rate limited): a label, never a broken state. */
-function useLatestRelease(): string {
-  const [tag, setTag] = useState<string | null>(null);
+type ReleaseAsset = { name: string; url: string };
+type Release = { tag: string; assets: ReleaseAsset[] };
+
+/** The published release: its tag feeds the hero label, its assets turn the
+ *  install rows into direct downloads. The stamped manifest version stands in
+ *  for the tag until the API answers, and stays when it never does (offline,
+ *  rate limited): a label, never a broken state. The rows render as plain
+ *  text while nothing is known. */
+function useLatestRelease(): Release | null {
+  const [release, setRelease] = useState<Release | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -98,12 +135,28 @@ function useLatestRelease(): string {
       try {
         const res = await fetch(RELEASES_API);
         if (!res.ok) return;
-        const data = (await res.json()) as { tag_name?: unknown };
-        if (!cancelled && typeof data.tag_name === "string") {
-          setTag(data.tag_name);
-        }
+        const data = (await res.json()) as {
+          tag_name?: unknown;
+          assets?: unknown;
+        };
+        if (cancelled || typeof data.tag_name !== "string") return;
+        const assets: ReleaseAsset[] = Array.isArray(data.assets)
+          ? data.assets
+              .map((asset) => {
+                const item = asset as {
+                  name?: unknown;
+                  browser_download_url?: unknown;
+                };
+                return typeof item.name === "string" &&
+                  typeof item.browser_download_url === "string"
+                  ? { name: item.name, url: item.browser_download_url }
+                  : null;
+              })
+              .filter((asset): asset is ReleaseAsset => asset !== null)
+          : [];
+        setRelease({ tag: data.tag_name, assets });
       } catch {
-        /* the fallback label stands */
+        /* the fallback label and the plain rows stand */
       }
     })();
     return () => {
@@ -111,7 +164,7 @@ function useLatestRelease(): string {
     };
   }, []);
 
-  return tag ?? __FALLBACK_VERSION__;
+  return release;
 }
 
 export default function App() {
@@ -119,7 +172,8 @@ export default function App() {
   const [paused, setPaused] = useState(() =>
     window.matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
-  const latestRelease = useLatestRelease();
+  const release = useLatestRelease();
+  const latestRelease = release?.tag ?? __FALLBACK_VERSION__;
   // Applied during the initializer so a saved "light" never flashes dark.
   const [theme, setTheme] = useState<LandingTheme>(() => {
     let saved: string | null = null;
@@ -442,8 +496,33 @@ export default function App() {
                 className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 border-t border-base-300 py-2.5 text-[13.5px]"
               >
                 <dt>{row.platform}</dt>
-                <dd className="font-mono text-[13px] text-base-content/75">
-                  {row.packages}
+                <dd className="flex flex-wrap items-baseline gap-x-3 font-mono text-[13px] text-base-content/75">
+                  {row.assets.map((asset) => {
+                    const found = release?.assets.find((candidate) =>
+                      asset.re.test(candidate.name),
+                    );
+                    const label = asset.note
+                      ? `${asset.note} (${asset.ext})`
+                      : asset.ext;
+                    const key = `${asset.ext}-${asset.note ?? ""}`;
+                    const name = t("run.dlAria", {
+                      pkg: label,
+                      platform: row.platform,
+                    });
+                    return found ? (
+                      <a
+                        key={key}
+                        href={found.url}
+                        title={name}
+                        aria-label={name}
+                        className="text-base-content/75 hover:text-primary hover:underline"
+                      >
+                        {label}
+                      </a>
+                    ) : (
+                      <span key={key}>{label}</span>
+                    );
+                  })}
                 </dd>
               </div>
             ))}

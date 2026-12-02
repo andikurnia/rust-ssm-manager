@@ -110,6 +110,7 @@ export const ja: Record<MsgKey, string> = {
   "run.lead":
     "Linux、Windows、macOS 向けのビルド済みパッケージをインストールし、お手持ちの AWS 資格情報キャッシュでサインインできます。CLI のラッパーもエージェントもありません。",
   "run.download": "GitHub Releases からダウンロード",
+  "run.dlAria": "{{platform}} 向けの {{pkg}} をダウンロード",
 
   // Support
   "support.body":
