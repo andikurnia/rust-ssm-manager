@@ -210,7 +210,7 @@ claim verifiable against the repo.**
   bundles attached. The draft is not published yet (unauthenticated API shows
   no releases — drafts are invisible until published).
 
-### In progress: Flatpak CI failure — diagnosed and fixed (awaiting push + verification)
+### Flatpak CI failure — diagnosed, fixed, and verified on v0.2.0
 
 - **Evidence**: Release run `46771289338` failed at "Build the Flatpak" with
   `Option parsing failed: Unknown option --share=network`; run
@@ -218,15 +218,34 @@ claim verifiable against the repo.**
   the same step. The official flatpak-builder 1.4 command reference has no
   `--share=network` option — that flag belongs to `flatpak build`, which
   flatpak-builder invokes internally.
-- **Fix applied (`1b6d5a7`)**: the flag moved from the CLI into the
-  manifest as `build-options.build-args: [--share=network]` (the documented
-  way to grant network to build commands); `release.yml` now invokes
-  plain `flatpak-builder --user --install-deps-from=flathub …`. Both YAML
-  files validated.
-- **To verify**: the `v0.2.0` release build (tag cut right after this
-  commit) is the first run with the fix — watch its flatpak job. Follow-on
-  failures are untested; the build has never run past option parsing (watch
-  corepack/pnpm/cargo inside the sandbox).
+- **The fix took five commits, each verified by a dispatched rebuild of
+  `v0.2.0`** (`gh workflow run release.yml --ref main -f tag=v0.2.0` is the
+  re-build path; dispatch runs use the `release-main` concurrency group, so
+  cancel the superseded run to avoid double uploads):
+  1. `1b6d5a7` — `--share=network` moved from the CLI into manifest
+     `build-options.build-args` (the documented place; flatpak-builder has
+     no such option).
+  2. `3da91f7` — runtime GNOME 46 → 47: 46's freedesktop base (23.08) has
+     no `org.freedesktop.Sdk.Extension.node22` on flathub (proven by
+     `error: Nothing matches …23.08`) and is EOL; 47 sits on 24.08, where
+     the workflow's own extension installs always pointed.
+  3. `0f901c3` — corepack's shims moved out of the read-only SDK bin dir
+     (plain `corepack enable` died on EROFS); `--install-directory` into
+     the build dir + `append-path`, tool caches (`COREPACK_HOME`,
+     `XDG_*`, `RUSTUP_HOME`) pinned under the build dir (no writable home
+     in the sandbox), untested `corepack prepare --activate` dropped.
+  4. `dbff529` — current stable Rust via rustup in build-commands: the
+     24.08 rust-stable extension froze at rustc 1.89 (EOL) while the lock
+     needs 1.92 (tauri 2.13); matches the dtolnay stable the deb/msi jobs
+     use.
+  5. `d75e404` — the upload globbed `SSM-Manager-0.2.0-…` while the build
+     wrote `SSM-Manager-v0.2.0-…` (`${TAG#v}` mismatch); names aligned.
+- **Verified**: run `46810181886`'s Flatpak bundle job completed
+  **success** — cargo release build (9m32s), `appstreamcli compose`
+  Success, export (15.5 MB), bundle uploaded to the v0.2.0 draft. Still
+  EOL: info banners for GNOME 47 / freedesktop 24.08 (installable, not
+  errors); a future bump needs a runtime whose SDK ships a node22
+  extension and a rustc ≥ the lock's floor.
 
 ### Shipped this session (landed in v0.2.0): install direct links + logo refresh
 
