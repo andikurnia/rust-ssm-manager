@@ -184,7 +184,7 @@ the designed re-build path). `.github/workflows/release.yml`:
    (tags containing `-` become prereleases).
 2. **build matrix** — tauri-action uploads bundles into the draft: Linux
    x86_64 (`.deb`, `.rpm`, `.AppImage`, ubuntu-22.04), Windows x86_64
-   (`.msi`, NSIS `.exe`), macOS arm64 and x86_64 (`.dmg`).
+   (`.msi`, NSIS `.exe`), macOS arm64 (`.dmg`).
 3. **flatpak** — builds `flatpak/com.andikurnia.ssmmanager.yml` (GNOME 46
    runtime, rust + node22 SDK extensions, `pnpm` via corepack, `tauri build
    --no-bundle`) and attaches `SSM-Manager-<tag>-x86_64.flatpak`.

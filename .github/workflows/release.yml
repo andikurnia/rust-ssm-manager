@@ -93,9 +93,6 @@ jobs:
           - label: macOS arm64
             platform: macos-latest
             args: "--target aarch64-apple-darwin"
-          - label: macOS x86_64
-            platform: macos-13
-            args: "--target x86_64-apple-darwin"
     runs-on: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v4
@@ -114,7 +111,6 @@ jobs:
         run: |
           case "${{ matrix.args }}" in
             *aarch64-apple-darwin*) rustup target add aarch64-apple-darwin ;;
-            *x86_64-apple-darwin*)  rustup target add x86_64-apple-darwin ;;
           esac
 
       - name: Install Linux dependencies

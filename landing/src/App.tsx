@@ -79,7 +79,6 @@ const PACKAGES: { platform: string; assets: PackageAsset[] }[] = [
     platform: "macOS",
     assets: [
       { ext: ".dmg", note: "Apple Silicon", re: /aarch64.*\.dmg$/i },
-      { ext: ".dmg", note: "Intel", re: /x64.*\.dmg$/i },
     ],
   },
 ];

@@ -129,9 +129,10 @@ xcode-select --install      # Xcode command line tools (the linker)
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 ```
 
-The macOS bundles are universal-friendly: build `--target aarch64-apple-darwin`
-and `--target x86_64-apple-darwin` (see the release workflow). No extra
-libraries are needed beyond the command line tools.
+The release builds `--target aarch64-apple-darwin` (Apple Silicon; see the
+release workflow). Intel Macs can still build locally with
+`--target x86_64-apple-darwin`. No extra libraries are needed beyond the
+command line tools.
 
 **Windows**
 
@@ -298,7 +299,6 @@ That produces:
 | Linux x86_64 | `.flatpak` (built from `flatpak/com.andikurnia.ssmmanager.yml`) |
 | Windows x86_64 | `.msi`, NSIS `.exe` |
 | macOS arm64 | `.dmg`, `.app` |
-| macOS x86_64 | `.dmg`, `.app` |
 
 Prerelease tags (anything with a `-`, e.g. `v0.2.0-rc.1`) are marked as
 prereleases. Review the draft and publish it when the artifacts look right.
