@@ -205,6 +205,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.prepare.outputs.tag }}
         run: |
+          # Same name the build step wrote: the tag with its `v` (the
+          # `${TAG#v}` form here never matched the file on disk).
           gh release upload "$TAG" \
-            "SSM-Manager-${TAG#v}-x86_64.flatpak" \
+            "SSM-Manager-${TAG}-x86_64.flatpak" \
             --clobber
