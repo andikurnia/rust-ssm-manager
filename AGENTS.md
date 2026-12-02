@@ -1,0 +1,315 @@
+# AGENTS.md
+
+Working document for agents operating in this repository. Read this first;
+update it whenever the development stage changes (see §7). User-facing prose
+lives in README.md; visual constraints live in `.commandcode/design/`.
+
+## 1. Project overview
+
+**SSM Manager** — a single-window desktop app for opening AWS SSM sessions
+(Tauri 2). Register: product UI ("signal desk": graphite instrument console,
+hairline rules, one amber signal color; direction documented in
+`.commandcode/design/design-system.md`).
+
+| Layer | Stack |
+|---|---|
+| App frontend | React 19 + TypeScript, Tailwind 4 / daisyUI 5, xterm.js |
+| App backend | Rust (`src-tauri/`), AWS SDK, PTY sessions |
+| i18n | English + Japanese, typed locale dictionaries (app and landing) |
+| Landing page | React 18 + Remotion + three.js in `landing/`, builds into committed `docs/` (GitHub Pages) |
+| Packaging | deb / rpm / AppImage / Flatpak today; Snap Store planned (§7) |
+
+Package manager is pinned: `packageManager: pnpm@12.15.0` (corepack). CI uses
+Node 22.
+
+## 2. Commands
+
+### App
+
+```sh
+pnpm install
+pnpm tauri dev          # app window (vite dev server on :1420)
+pnpm build              # tsc && vite build (frontend only)
+pnpm typecheck          # tsc --noEmit AND tsc --noEmit -p tsconfig.e2e.json
+pnpm test:rust          # cargo test --manifest-path src-tauri/Cargo.toml
+pnpm test:e2e           # playwright test (chromium, IPC mocked)
+pnpm test:e2e:ui        # playwright test --ui
+pnpm test               # typecheck && test:rust && test:e2e — the full gate
+```
+
+Rust extras (also enforced in CI):
+
+```sh
+cargo fmt  --manifest-path src-tauri/Cargo.toml --all -- --check
+cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+cargo run --manifest-path src-tauri/Cargo.toml --example probe   # headless debugging
+```
+
+### Landing page
+
+```sh
+pnpm --dir landing install
+pnpm --dir landing run dev
+pnpm --dir landing run build   # tsc --noEmit && vite build → ../docs
+```
+
+The build writes `docs/` with `emptyOutDir: false` (screenshots live there).
+**A landing change ships only when `docs/` is rebuilt and committed in the
+same commit.** The landing hero fetches the latest release tag from the
+GitHub API at load; its fallback version is injected by Vite `define`
+(`__FALLBACK_VERSION__`, sourced from the root `package.json`).
+
+### Version stamping
+
+```sh
+node scripts/set-version.mjs vX.Y.Z
+```
+
+The release tag is the single source of truth. The script stamps
+`package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and the
+`ssm-manager` entry in `src-tauri/Cargo.lock` (tolerates CRLF checkouts).
+CI calls it in every release job.
+
+## 3. Architecture
+
+### Frontend state machine (`src/App.tsx`)
+
+- Auth gate: `profile && check.ready && !authFailed` → app shell, else
+  `LoginPage`. `authFailed` (an SDK refusal from `isAuthError`) outranks the
+  readiness cache and holds the gate closed until sign-in or refresh proves
+  the credentials work.
+- Full-screen overlays sit above the gate: session terminal, sign-in
+  terminal, and the connect confirmation dialog (which resolves its command
+  via `connect_command` before showing what will run).
+- Token expiry is watched: when it passes, the profile is re-checked, so a
+  session that dies in the background lands on the login page.
+- Theme (`ssm-theme` localStorage) and language (`ssm-lang`) persist across
+  launches; both have `aria-pressed` switchers in the rail.
+
+### IPC contract
+
+`src/api.ts` holds typed `invoke` wrappers for all 16 Tauri commands:
+`aws_env`, `list_profiles`, `check_profile`, `logout_profile`,
+`dependency_info`, `open_url`, `effective_region`, `list_instances`,
+`search_instances`, `run_sign_in`, `connect_command`,
+`open_connect_terminal`, `start_session`, `pty_write`, `pty_resize`,
+`pty_kill`.
+
+Adding a command = `#[tauri::command]` in Rust + `generate_handler!`
+registration in `src-tauri/src/lib.rs` + a typed wrapper in `src/api.ts`.
+Streamed output uses Tauri `Channel`s (see `run_sign_in`, `start_session`).
+
+### Rust modules (`src-tauri/src/`)
+
+- `lib.rs` — Tauri command surface and setup.
+- `aws/profiles.rs` — INI parser, profile classification, readiness checks,
+  logout, `launch_command` construction.
+- `aws/client.rs` — SDK loading, region precedence, error mapping (auth
+  errors are recognized here and routed to the gate).
+- `aws/deps.rs` — AWS CLI / Session Manager plugin detection (`$PATH` first,
+  then installer defaults; a GUI-launched app misses the shell PATH) and
+  `/etc/os-release` distro detection.
+- `aws/instances.rs` — DescribeInstanceInformation, server-side search, EC2
+  tags. `aws/session.rs` — StartSession / TerminateSession, plugin discovery.
+  `aws/i18n.rs` — readiness prose in English and Japanese.
+- `pty.rs` — PTY session registry and lifecycle (sign-in commands and
+  `session-manager-plugin` both run here).
+- `launch.rs` — allowlisted `open_url` and host terminal hand-off
+  (`x-terminal-emulator`, `gnome-terminal`, … discovered on PATH; `xdg-open`
+  on Linux).
+- `examples/probe.rs` — headless debugging tool; `tests/` — integration
+  tests that run against a temporary AWS home.
+
+### Host dependencies (matters for packaging)
+
+The app expects on the **host**: AWS CLI and Session Manager plugin on PATH
+(or installer defaults), `~/.aws` config and token cache, a terminal
+emulator, and `libwebkit2gtk-4.1` (same requirement as the .deb). This is
+why the Snap Store plan (§7) chooses classic confinement.
+
+### i18n
+
+- `src/locales/en.ts` is the source of truth; `MsgKey` is derived from it.
+  `ja.ts` is typed `Record<MsgKey, string>` — a missing translation fails the
+  build. Same pattern in `landing/src/locales/`.
+- Interpolation is `{{name}}`. Variables that must render as React nodes use
+  `MARK` (a NUL character) plus `withNodes` (see `src/i18n.tsx`).
+- Rust-side prose (readiness notes) is translated in `aws/i18n.rs` and the
+  frontend localizes embedded UTC timestamps with `localizeNotes`.
+
+## 4. Conventions
+
+- **Copy**: every user-visible string goes through the locale files. Sentence
+  case; no emoji, no exclamation points, no em dashes; buttons are verb-first
+  ("Download v0.1.0", not "View on GitHub").
+- **Color and tokens**: no raw color literals in components. Tokens live in
+  `src/styles.css` (`@plugin daisyui/theme` for `console` / `console-light`,
+  `@theme` for type, shadows, radius, motion). Derived colors are
+  `color-mix()` over tokens. Global focus ring:
+  `*:focus-visible { outline: 2px solid var(--color-primary) }`. Reduced
+  motion collapses durations (spinners keep their tempo).
+- **Comments**: explain the WHY above the non-obvious decision; this is the
+  house style. No comments that restate the code.
+- **Design work**: `.commandcode/design/design-system.md` tokens are
+  constraints. The three reports in `.commandcode/design/` (checkup, review,
+  smell) are historical records — never edit them. Design passes finish by
+  running the design skill's `scripts/check.mjs` against the repo and fixing
+  every FAIL inside the request.
+- **Git flow**: work on `dev`, push `dev`, fast-forward `main`. Commit only
+  when asked. Commit messages end with:
+  `Co-authored-by: CommandCodeBot <noreply@commandcode.ai>`
+- **Truthfulness**: never claim a change that is not in the files or visible
+  in the rendered output; verify before reporting done.
+
+## 5. Testing strategy
+
+| Layer | What | How |
+|---|---|---|
+| Rust unit + integration | parsers, readiness, sessions | `pnpm test:rust` (integration tests use a temporary AWS home) |
+| e2e | full UI flows in chromium | `pnpm test:e2e` — `e2e/support/mock-tauri.ts` stubs the Tauri IPC, so no Rust build or display is needed; webServer runs `pnpm dev` on :1420 |
+| Frontend types | app + e2e tsconfigs | `pnpm typecheck` |
+| Landing | none automated | design quality gated by the design check script |
+
+Minimum before claiming done: `pnpm typecheck`. Run the full `pnpm test` for
+feature work. CI (`.github/workflows/tests.yml`) enforces fmt, clippy,
+`-D warnings`, tests, typecheck, build, and e2e on every push/PR to `main`.
+
+## 6. Release process (as-built)
+
+Trigger: pushing a `v*.*.*` tag (or `workflow_dispatch` with a tag input —
+the designed re-build path). `.github/workflows/release.yml`:
+
+1. **prepare** — validate the tag is semver, stamp it into every manifest
+   (`scripts/set-version.mjs`), create or reuse a **draft** GitHub release
+   (tags containing `-` become prereleases).
+2. **build matrix** — tauri-action uploads bundles into the draft: Linux
+   x86_64 (`.deb`, `.rpm`, `.AppImage`, ubuntu-22.04), Windows x86_64
+   (`.msi`, NSIS `.exe`), macOS arm64 and x86_64 (`.dmg`).
+3. **flatpak** — builds `flatpak/com.andikurnia.ssmmanager.yml` (GNOME 46
+   runtime, rust + node22 SDK extensions, `pnpm` via corepack, `tauri build
+   --no-bundle`) and attaches `SSM-Manager-<tag>-x86_64.flatpak`.
+
+Nothing is pushed automatically: a human reviews the draft and publishes it.
+Artifacts and notes are documented in README.md ("That produces" table).
+
+## 7. Current development stage
+
+**Standing rule: update this section (and any fact §1–§6 that shifts) in the
+same session as every shipped feature, release, or process change. Keep every
+claim verifiable against the repo.**
+
+### Shipped
+
+- `5a21507` — landing install section repointed at release packages
+  ("Install": download CTA → `releases/latest`, platform/package list; en+ja;
+  `docs/` rebuilt).
+- `7aac5ef` — hero button shows the latest release version (`Download
+  <tag>`): GitHub API fetch with `v0.1.0` manifest fallback injected via
+  Vite `define`. Both commits are on `main`.
+- Release `v0.1.0`: tag pushed; CI created the **draft** release; platform
+  bundles attached. The draft is not published yet (unauthenticated API shows
+  no releases — drafts are invisible until published).
+
+### In progress: Flatpak CI failure — diagnosed and fixed (awaiting push + verification)
+
+- **Evidence**: Release run `46771289338` failed at "Build the Flatpak" with
+  `Option parsing failed: Unknown option --share=network`; run
+  `46772348491` (same `release.yml`, never changed since `1a3b2f2`) failed at
+  the same step. The official flatpak-builder 1.4 command reference has no
+  `--share=network` option — that flag belongs to `flatpak build`, which
+  flatpak-builder invokes internally.
+- **Fix applied (`1b6d5a7`)**: the flag moved from the CLI into the
+  manifest as `build-options.build-args: [--share=network]` (the documented
+  way to grant network to build commands); `release.yml` now invokes
+  plain `flatpak-builder --user --install-deps-from=flathub …`. Both YAML
+  files validated.
+- **To verify**: the `v0.2.0` release build (tag cut right after this
+  commit) is the first run with the fix — watch its flatpak job. Follow-on
+  failures are untested; the build has never run past option parsing (watch
+  corepack/pnpm/cargo inside the sandbox).
+
+### Shipped this session (landed in v0.2.0): install direct links + logo refresh
+
+- **`6510d39` — install section direct downloads**: each package label
+  (`.deb`, `.exe`, `Apple Silicon (.dmg)`, …) is now a link straight to that
+  asset on the latest release. One `releases/latest` fetch (shared with the
+  hero) supplies tag + asset URLs; rows render plain text until it answers
+  and for assets not on the release (the `.flatpak` until its CI job passes).
+  Regexes match the real asset names (`SSM.Manager_<ver>_amd64.deb`,
+  `_x64-setup.exe`, `_aarch64.dmg`, …). Aria labels `run.dlAria` in en+ja.
+  `docs/` rebuilt.
+- **`449641d` — logo refresh**: the new mark (`public/logo.svg`, server
+  racks + gear + SSM terminal bar) propagated to every consumer —
+  `docs/logo.svg` copied, `src-tauri/icons/` fully regenerated with
+  `pnpm tauri icon public/logo.svg` (all PNG/ICNS/ICO + android/ios),
+  `logo-preview.html` now renders `<img src="public/logo.svg">` instead of
+  seven inline copies of the old chevron (copy and colour chips updated),
+  `dist/` refreshed by `pnpm build`.
+- **This file**: `AGENTS.md` added; §7 must stay current from here on.
+- **Still showing the old logo (not updated)**:
+  `docs/assets/app-main.png` and `app-login.png` (landing screenshots show
+  the old chevron in the rail — need a retake in a running app);
+  `public/tauri.svg` (unused default-Tauri claw art, safe to delete);
+  `public/logo-old.svg` (the previous mark, kept as the user's backup).
+
+### Next stage: Snap Store release (researched, ready to implement)
+
+Sources: Tauri's official Snapcraft guide, Snapcraft 9 docs, a real-world
+Tauri v2 snapcraft writeup, and this repo's host-dependency analysis.
+
+- **License decision: Apache-2.0** — add a root `LICENSE` file in this stage
+  (repo currently has none; the store listing wants one).
+- **Confinement: classic.** The app needs hidden `~/.aws` (the snap `home`
+  interface covers non-hidden files only), the host `aws` CLI and
+  `session-manager-plugin` (PATH scan in `deps.rs`, PTY execution in
+  `pty.rs`), and host terminal emulators / `xdg-open` (`launch.rs`).
+  Strict confinement would break sign-in, connect, and terminal hand-off.
+  Rejected: strict + gnome extension + webkit layout (fine for Tauri, not for
+  these host integrations); strict + bundled AWS CLI (~150 MB extra, browser
+  hand-off still broken). Precedent: VS Code / Chrome / Android Studio snaps.
+  Cost: manual store approval plus host `libwebkit2gtk-4.1-0` (same as the
+  .deb).
+- **`snapcraft.yaml` at repo root** (Tauri official recipe shape): `name:
+  ssm-manager` (store availability checked — page 404 = unregistered),
+  `base: core24`, version stamped from the tag, `summary: AWS SSM sessions
+  without the CLI` (32 chars), `grade: stable`, `license: Apache-2.0`,
+  `confinement: classic`, app = `usr/bin/ssm-manager` + generated .desktop
+  (sed the `Icon=` path). One `dump` part: `build-snaps: node/22/stable,
+  rustup/latest/stable`, `build-packages` = the release.yml Linux list,
+  override-build = corepack → `pnpm install --frozen-lockfile` → `pnpm tauri
+  build -- --bundles deb` → `dpkg -x` → desktop Icon fix. No extension, no
+  layout, no stage-packages, no PPA (add only if the build demands it).
+- **Extend `scripts/set-version.mjs`** to stamp `snapcraft.yaml`; update the
+  README list of stamped manifests.
+- **`release.yml` new `snap` job** (needs: prepare): ubuntu-24.04, apt build
+  deps, stamp, install snapcraft, `snapcraft pack --destructive-mode`,
+  attach the `.snap` to the draft release (symmetry with flatpak), then a
+  publish step gated behind `SNAPCRAFT_STORE_CREDENTIALS`
+  (`snapcraft export-login` → GitHub secret; `snapcore/action-publish` →
+  `beta`) so the workflow is safe before the store account exists.
+- **Manual store steps (user)**: UbuntuOne account → `snapcraft register
+  ssm-manager` → classic-confinement request with justification (the app
+  must read `~/.aws`, execute host AWS CLI and session-manager-plugin, and
+  launch host terminal emulators; core flows are impossible under strict) →
+  listing: icon from `src-tauri/icons`, screenshots from
+  `docs/assets/app-main.png` + `app-login.png`, license Apache-2.0,
+  website/GitHub links, category.
+- **Channel policy**: stable tags → `beta`; `*-rc*` tags → `edge`;
+  promotion to candidate/stable is a manual `snapcraft promote` (mirrors the
+  draft-release philosophy — never auto-publish to stable).
+- **Local verification**: pack → `sudo snap install ./ssm-manager_*.snap
+  --dangerous` on Ubuntu 24.04 with `libwebkit2gtk-4.1-0` → smoke: launch,
+  profile list, sign-in, connect, terminal hand-off (host aws + plugin
+  present).
+- **Follow-ups gated on first stable publish**: Snap row in the README
+  release table; `snap` in the landing PACKAGES list (then rebuild `docs/`).
+
+## 8. Working agreement
+
+1. Read this file first; README.md for user-facing prose;
+   `.commandcode/design/design-system.md` for visual constraints.
+2. Follow the conventions in §4 exactly — they are the repo's accumulated
+   decisions, not suggestions.
+3. Run the minimum verification for the change type (§5) before reporting
+   done, and state what was and was not verified.
+4. Update §7 before ending a session that changed the development stage.
