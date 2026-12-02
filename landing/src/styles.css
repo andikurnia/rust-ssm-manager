@@ -13,13 +13,13 @@
   prefersdark: true;
   color-scheme: dark;
 
-  --color-base-100: #110f0c;
-  --color-base-200: #1b1813;
-  --color-base-300: #2d2924;
-  --color-base-content: #ebe7e1;
+  --color-base-100: oklch(17% 0.008 78);
+  --color-base-200: oklch(21% 0.01 78);
+  --color-base-300: oklch(28.5% 0.012 78);
+  --color-base-content: oklch(93% 0.01 85);
 
-  --color-primary: #eba440;
-  --color-primary-content: #160e04;
+  --color-primary: oklch(77% 0.14 72);
+  --color-primary-content: oklch(17% 0.025 72);
 
   --color-secondary: oklch(64% 0.045 240);
   --color-secondary-content: oklch(97% 0.005 240);
@@ -32,7 +32,7 @@
 
   --color-info: oklch(74% 0.09 230);
   --color-info-content: oklch(16% 0.02 230);
-  --color-success: #65c281;
+  --color-success: oklch(74% 0.13 152);
   --color-success-content: oklch(16% 0.03 152);
   --color-warning: oklch(82% 0.13 88);
   --color-warning-content: oklch(20% 0.02 88);
@@ -112,6 +112,10 @@
     letter-spacing: -0.005em;
   }
 
+  ::selection {
+    background: color-mix(in oklab, var(--color-primary) 45%, transparent);
+  }
+
   a {
     color: var(--color-primary);
     text-decoration: none;
@@ -128,8 +132,9 @@
 }
 
 /* Screen context: the demo reel and the 3D mark render the app's own dark
-   instrument surface in both page themes, so they own these constants.
-   Hex values so the WebGL materials can resolve them directly. */
+   instrument surface in both page themes, so they own these constants. The
+   skin chips read the same set so the dark skin has one source. Hex values
+   so the WebGL materials can resolve them directly. */
 :root {
   --screen-bg: #110f0c;
   --screen-panel: #1b1813;
@@ -137,6 +142,7 @@
   --screen-text: #ebe7e1;
   --screen-amber: #eba440;
   --screen-ink: #160e04;
+  --screen-ok: #65c281;
 }
 
 /* The theme and language segments: daisyUI joins, wearing the app's
@@ -330,13 +336,13 @@
 }
 
 .skin-dark {
-  --chip-bg: #110f0c;
-  --chip-panel: #1b1813;
-  --chip-line: #2d2924;
-  --chip-text: #ebe7e1;
-  --chip-amber: #eba440;
-  --chip-ink: #160e04;
-  --chip-ok: #65c281;
+  --chip-bg: var(--screen-bg);
+  --chip-panel: var(--screen-panel);
+  --chip-line: var(--screen-line);
+  --chip-text: var(--screen-text);
+  --chip-amber: var(--screen-amber);
+  --chip-ink: var(--screen-ink);
+  --chip-ok: var(--screen-ok);
 }
 
 .skin-light {

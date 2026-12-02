@@ -2,10 +2,11 @@ import { useEffect, useRef } from "react";
 import * as THREE from "three";
 
 /**
- * The amber prompt tile in 3D: geometry only (extruded rounded square, ink
- * chevron and cursor bar on the face) so it stays flat-shaded and crisp at
- * any size. It drifts and yaws gently, leans toward the pointer, and freezes
- * with the page's motion toggle.
+ * The app icon in 3D: an extruded bone plaque wearing the logo artwork as
+ * an unlit face texture, so the gradients, lamps and SSM label render exactly
+ * as the SVG designs them while the body keeps real edges to catch the light.
+ * It drifts and yaws gently, leans toward the pointer, and freezes with the
+ * page's motion toggle.
  */
 export default function LogoScene({ paused }: { paused: boolean }) {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -49,25 +50,26 @@ export default function LogoScene({ paused }: { paused: boolean }) {
     renderer.domElement.style.height = "100%";
     host.appendChild(renderer.domElement);
 
-    // Rounded-rect tile profile.
-    const s = 1.15;
-    const r = 0.34;
+    // The icon's own footprint: the artwork's rounded square (112 of the 128
+    // viewBox, corner r24), inset a hair so the bone edge never peeks past
+    // the art at the corners.
+    const s = 1.1295;
+    const r = 0.4875;
     const shape = new THREE.Shape();
     shape.moveTo(-s + r, -s);
     shape.lineTo(s - r, -s);
-    shape.quadraticCurveTo(s, -s, s, -s + r);
+    shape.absarc(s - r, -s + r, r, -Math.PI / 2, 0, false);
     shape.lineTo(s, s - r);
-    shape.quadraticCurveTo(s, s, s - r, s);
+    shape.absarc(s - r, s - r, r, 0, Math.PI / 2, false);
     shape.lineTo(-s + r, s);
-    shape.quadraticCurveTo(-s, s, -s, s - r);
+    shape.absarc(-s + r, s - r, r, Math.PI / 2, Math.PI, false);
     shape.lineTo(-s, -s + r);
-    shape.quadraticCurveTo(-s, -s, -s + r, -s);
+    shape.absarc(-s + r, -s + r, r, Math.PI, Math.PI * 1.5, false);
 
     // Screen-context palette resolved once from the shared tokens.
     const css = getComputedStyle(document.documentElement);
-    const screenAmber =
-      css.getPropertyValue("--screen-amber").trim() || "#eba440";
-    const screenInk = css.getPropertyValue("--screen-ink").trim() || "#160e04";
+    const screenBone =
+      css.getPropertyValue("--screen-text").trim() || "#ebe7e1";
 
     const tileGeo = new THREE.ExtrudeGeometry(shape, {
       depth: 0.34,
@@ -79,28 +81,56 @@ export default function LogoScene({ paused }: { paused: boolean }) {
     });
     tileGeo.center();
     const tileMat = new THREE.MeshStandardMaterial({
-      color: screenAmber,
-      roughness: 0.42,
-      metalness: 0.06,
+      color: screenBone,
+      roughness: 0.6,
+      metalness: 0,
     });
     const tile = new THREE.Mesh(tileGeo, tileMat);
 
-    const ink = new THREE.MeshBasicMaterial({ color: screenInk });
-    const zFace = 0.34 / 2 + 0.035 + 0.045;
-    const glyph = new THREE.Group();
-    const seg = (w: number, h: number, x: number, y: number, rot: number) => {
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.05), ink);
-      bar.position.set(x, y, zFace);
-      bar.rotation.z = rot;
-      glyph.add(bar);
-    };
-    seg(0.88, 0.17, -0.24, 0.33, -Math.PI / 4);
-    seg(0.88, 0.17, -0.24, -0.33, Math.PI / 4);
-    seg(0.9, 0.17, 0.4, -0.66, 0);
+    // The face is the artwork itself, fetched as text and re-sized to 1024
+    // before decode so the vectors rasterize sharp across the stage. The map
+    // lands only on load: a texture with no image would paint the face black.
+    const face = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.6, 2.6),
+      new THREE.MeshBasicMaterial({ transparent: true }),
+    );
+    face.position.z = 0.34 / 2 + 0.035 + 0.005;
+    let alive = true;
+    let faceTexture: THREE.Texture | null = null;
+    let objectUrl: string | null = null;
+    fetch("./logo.svg")
+      .then((response) => response.text())
+      .then((text) => {
+        const svg = text.replace(
+          'width="128" height="128"',
+          'width="1024" height="1024"',
+        );
+        objectUrl = URL.createObjectURL(
+          new Blob([svg], { type: "image/svg+xml" }),
+        );
+        new THREE.TextureLoader().load(objectUrl, (texture) => {
+          if (!alive) {
+            texture.dispose();
+            return;
+          }
+          texture.colorSpace = THREE.SRGBColorSpace;
+          texture.anisotropy = Math.min(
+            8,
+            renderer.capabilities.getMaxAnisotropy(),
+          );
+          faceTexture = texture;
+          const material = face.material as THREE.MeshBasicMaterial;
+          material.map = texture;
+          material.needsUpdate = true;
+        });
+      })
+      .catch(() => {
+        // Asset never arrived: the bone plaque still carries the mark.
+      });
 
     const mark = new THREE.Group();
     mark.add(tile);
-    mark.add(glyph);
+    mark.add(face);
     scene.add(mark);
 
     scene.add(new THREE.AmbientLight(0xffffff, 0.95));
@@ -154,15 +184,15 @@ export default function LogoScene({ paused }: { paused: boolean }) {
     observer.observe(host);
 
     return () => {
+      alive = false;
       cancelAnimationFrame(raf);
       observer.disconnect();
       host.removeEventListener("pointermove", onPointer);
       host.removeEventListener("pointerleave", onLeave);
-      glyph.traverse((object) => {
-        const mesh = object as THREE.Mesh;
-        mesh.geometry?.dispose();
-      });
-      ink.dispose();
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      faceTexture?.dispose();
+      face.geometry.dispose();
+      (face.material as THREE.MeshBasicMaterial).dispose();
       tileGeo.dispose();
       tileMat.dispose();
       renderer.dispose();
