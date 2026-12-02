@@ -271,6 +271,30 @@ claim verifiable against the repo.**
   `public/tauri.svg` (unused default-Tauri claw art, safe to delete);
   `public/logo-old.svg` (the previous mark, kept as the user's backup).
 
+### Shipped this session: recolor, new 3D mark, overlay exits, Intel macOS dropped, v0.4.0
+
+- `1f9e421` — landing palette unified in OKLCH (dark theme carries the app's
+  exact token values, `::selection` added, `.skin-dark` chips read the
+  `--screen-*` constants); the design-system color section was rewritten
+  (it still claimed dark-only while `console-light` ships).
+- `e5d8bf8` — connect dialog and both terminal panes gained 150ms exit
+  animations (`useOverlayExit` in `src/App.tsx`, `fade-out` / `dialog-out` /
+  `pane-out` keyframes at `--motion-fast`); e2e asserts the dialog's computed
+  `animation-name` is `dialog-out` after Cancel.
+- The hero 3D mark now renders `logo.svg` (fetched as text, decoded at 1024px,
+  mapped onto an extruded bone plaque) instead of the old chevron geometry,
+  and `landing/public/logo.svg` is a build input so `docs/logo.svg`
+  regenerates on every landing build. Shipped inside `1f9e421`.
+- `d468bed` — Intel macOS removed from the release matrix (workflow matrix and
+  rustup case, README artifacts table and build prose, landing install row;
+  §6 updated). The v0.4.0 run confirms the job list: Prepare, Linux, Windows,
+  macOS arm64, Flatpak.
+- Release `v0.4.0`: tag pushed from `main` at `d468bed`; CI run
+  `46844711854` green across all 5 jobs; the draft release carries the
+  detailed notes and 8 assets (`.deb`, `.rpm`, `.AppImage`, `.flatpak`,
+  `.msi`, NSIS `.exe`, `aarch64` `.dmg`, `.app.tar.gz`). Awaiting human
+  publish per §6.
+
 ### Next stage: Snap Store release (researched, ready to implement)
 
 Sources: Tauri's official Snapcraft guide, Snapcraft 9 docs, a real-world
