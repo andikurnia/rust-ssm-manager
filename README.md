@@ -4,7 +4,8 @@ A desktop app for managing AWS Systems Manager sessions without the CLI.
 
 It reads your local AWS configuration, tells you which profiles can actually
 authenticate, lists the managed instances each profile can reach, and opens an
-interactive shell on an instance — all from one window.
+interactive shell on an instance — all from one window. The interface ships in
+English and Japanese, with a graphite dark and a warm paper light skin.
 
 ## What it does
 
@@ -22,29 +23,55 @@ profile, classifies it, and reports whether it is ready to use:
 | `incomplete` | — | Explains what is missing |
 
 Each check ends with a concrete remediation, e.g.
-`aws sso login --profile dev`.
+`aws sso login --profile dev`. When there is a command to run, the same page
+offers it as a **Sign in** button.
 
 **Instance browser** — `DescribeInstanceInformation` for the selected profile
-and region, with the instance id and hostname combined, plus IP, name, platform,
-ping status and EC2 tags. Instances arrive one window at a time via **Load
-more**; search runs in the backend so results are complete regardless of how
-much is loaded. A query that
-is a literal `key=value` is handed to AWS as a `tag:` filter instead — two
-calls rather than a full scan — and falls back to the scan when nothing
-matches exactly, so a partial value like `Env=pro` still finds `Env=prod`.
-Clicking a tag runs it as such a query.
+and region, one row per managed node: the promoted EC2 `Name` tag, instance id
+and hostname, private IP, platform, a status chip with its last ping time, and
+the node's EC2 tags. Instances arrive one window at a time via **Load more**;
+search runs in the backend so results are complete regardless of how much is
+loaded. Every whitespace-separated term must match, across id, hostname, IP,
+platform and tags; when nothing matches strictly, a subsequence pass runs, so
+`web01` still finds `web-server-01`. A query that is a literal `key=value` is
+handed to AWS as a `tag:` filter instead — two calls rather than a full scan —
+and falls back to the scan when nothing matches exactly, so a partial value
+like `Env=pro` still finds `Env=prod`. Clicking a tag runs it as such a query.
 
 **Embedded terminal** — calls `StartSession`, runs `session-manager-plugin`
 in a PTY, and streams the session into an xterm.js pane. Every instance also
 offers a **Terminal** button that hands the same session to your operating
 system's default terminal instead, after confirming the exact command it will
-run.
+run. Closing an in-app session terminates it server-side.
 
-### Read-only by design
+**In-app sign-in** — the login view turns a profile's remediation into a
+**Sign in** button. The command runs in the same embedded terminal, so a
+browser-based SSO or `aws login` flow stays visible, and the profile is checked
+again when the command exits. A failure stays on screen until you close it.
 
-Nothing in the profile-inspection path writes to `~/.aws`. The only calls that
-change state are `StartSession` / `TerminateSession`, and those affect a
-session, not your configuration.
+**Dependency check** — the login view scans `$PATH` and the installers'
+default locations for the AWS CLI and the Session Manager plugin, reports their
+versions, and reads `/etc/os-release` on Linux. Install steps and direct
+downloads target the detected OS, architecture and distribution family
+(Debian vs RPM), and collapse once both tools are present.
+
+**Appearance and language** — the app ships a graphite dark skin and a warm
+paper light skin; the pick is stored and restored. English and Japanese ship
+everywhere, defaulting to the OS locale (read through `sys-locale` on each
+platform) and persisted after a manual switch. Readiness headlines, notes and
+sign-in steps are localized in Rust; raw AWS error text stays English.
+
+### What writes to disk
+
+Profile inspection itself is read-only. Three actions change state:
+
+- **Sign in** runs the AWS CLI command (`aws sso login`, `aws login`, …), which
+  writes the same token caches the CLI would.
+- **Log out** deletes the profile's cached SSO or `aws login` tokens — the same
+  effect as `aws sso logout`.
+- **Connect** calls `StartSession` and terminates the session on close.
+
+Nothing edits `~/.aws/config` or `~/.aws/credentials`.
 
 ## Requirements
 
@@ -52,9 +79,9 @@ session, not your configuration.
 - The [Session Manager plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html)
   — required to open a session. Probed on `$PATH` and at
   `/usr/local/sessionmanagerplugin/bin/session-manager-plugin`.
-- The AWS CLI — only for the **Terminal** connect option, which runs
-  `aws ssm start-session` in your default terminal. The in-app **Connect**
-  button does not need it.
+- The AWS CLI — used for in-app **Sign in** and for the **Terminal** connect
+  option, which runs `aws ssm start-session` in your default terminal. The
+  in-app **Connect** button does not need it.
 - An AWS credential source the SDK can resolve: static keys, SSO, assume-role,
   or `aws login`.
 
@@ -122,8 +149,10 @@ the WiX toolset, which `cargo tauri build` downloads on first use.
 
 ## Logging in
 
-**The app never signs you in.** It only reads what the AWS CLI already cached,
-so authenticate with the CLI first, then press **Refresh** in the app.
+Credentials always come from the AWS CLI's own caches. You can sign in from a
+terminal with the commands below, or press **Sign in** on the not-ready page
+and watch the same command run inside the app. If you signed in elsewhere,
+press **Refresh** in the app.
 
 To see what your profiles need and whether they are ready:
 
@@ -197,6 +226,21 @@ cargo run --manifest-path src-tauri/Cargo.toml --example probe \
     -- --instances --profile dev --region eu-west-1
 ```
 
+### Landing page
+
+The GitHub Pages site lives in `landing/` (React 18, Remotion, three.js,
+Tailwind 4 / daisyUI 5) and builds into `docs/`, which is committed because
+Pages serves it from the branch:
+
+```sh
+pnpm --dir landing install
+pnpm --dir landing run dev
+pnpm --dir landing run build   # writes docs/
+```
+
+`docs/assets` also holds the product screenshots the page uses, so the build
+does not empty the output directory.
+
 ### Testing
 
 Two suites, plus a typecheck:
@@ -218,8 +262,9 @@ deterministically and never touches your real credentials.
 with Tauri's IPC bridge stubbed (`e2e/support/mock-tauri.ts`), so it needs no
 Rust build, no display server, and runs the same on Linux, macOS and Windows.
 It covers the instance table, pagination, search, tag filtering, the login gate,
-profile switching, sign-in, logout, the embedded terminal, and the
-connect-command confirmation. First run needs the browser:
+profile switching, sign-in, logout, the embedded terminal, the connect-command
+confirmation, the dependency card's distro detection, and theme and language
+persistence. First run needs the browser:
 
 ```sh
 pnpm exec playwright install chromium
@@ -330,6 +375,12 @@ than letting them linger as Active.
   passes the response and request JSON to
   `session-manager-plugin <response> <region> StartSession <profile> <request> <endpoint>`,
   which is what the AWS CLI does.
+- **`sys-locale`** supplies the OS language before the first paint. Both
+  frontends use hand-written typed dictionaries (`en.ts` is the key source;
+  `ja.ts` is typed against it), and the Rust readiness messages keep both
+  languages in one table so a missing string is a compile error.
+- The theme switch uses the View Transitions API for its circular reveal, with
+  an instant swap when the API is absent or reduced motion is preferred.
 
 ### Layout
 
@@ -337,13 +388,21 @@ than letting them linger as Active.
 src/                     React frontend
   App.tsx                profile list, detail, instance table, terminal overlay
   api.ts                 typed invoke() wrappers
-  components/Terminal.tsx  xterm.js pane
+  i18n.tsx               language context, typed dictionaries, formatting
+  locales/en.ts, ja.ts   every UI string, side by side
+  components/
+    Chrome.tsx           icons, profile menu, shared helpers
+    LoginPage.tsx        not-ready screen, sign-in, dependency card
+    Terminal.tsx         xterm.js pane
 src-tauri/src/
   lib.rs                 Tauri commands
+  launch.rs              allowlisted URL opening and external terminal
   pty.rs                 PTY session registry and lifecycle
   aws/
-    profiles.rs          INI parser, classification, readiness checks
+    profiles.rs          INI parser, classification, readiness checks, logout
     client.rs            SDK loading, region precedence, error mapping
+    deps.rs              AWS CLI / plugin detection, /etc/os-release
+    i18n.rs              readiness prose in English and Japanese
     instances.rs         DescribeInstanceInformation, search, EC2 tags
     session.rs           StartSession / TerminateSession, plugin discovery
   examples/probe.rs      headless debugging tool
@@ -351,6 +410,8 @@ src-tauri/tests/         integration tests (temporary AWS home)
 e2e/                     Playwright specs and the Tauri IPC mock
   support/mock-tauri.ts  browser-side stand-in for the IPC bridge
   support/fixtures.ts    profile, check and instance scenarios
+landing/                 GitHub Pages source (Remotion, three.js, i18n)
+docs/                    built landing page served by GitHub Pages
 scripts/set-version.mjs  stamps a release tag into every manifest
 flatpak/                 Flatpak manifest, desktop entry, metainfo
 .github/workflows/       tests.yml (main) and release.yml (tags)

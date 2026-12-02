@@ -6,7 +6,7 @@ export const en = {
   // Meta (the og/twitter tags stay English — scrapers do not run JS)
   "meta.title": "SSM Manager — AWS SSM sessions without the CLI",
   "meta.description":
-    "A desktop app that opens AWS SSM sessions: profile readiness, embedded terminals, fleet search, and distro-aware setup in one window.",
+    "A desktop app that opens AWS SSM sessions: profile readiness, embedded terminals, fleet search, distro-aware setup, and an English/Japanese UI in one window.",
 
   // Header
   "nav.sections": "Sections",
@@ -22,7 +22,7 @@ export const en = {
   // Hero
   "hero.tagline": "AWS SSM sessions without the CLI",
   "hero.body":
-    "A desktop window for opening Session Manager shells: it tells you when a profile is ready before you touch a terminal, runs sign-in and sessions inside the app, and finds any managed instance worth connecting to.",
+    "A desktop window for opening Session Manager shells: it tells you when a profile is ready before you touch a terminal, runs sign-in and sessions inside the app, finds any managed instance worth connecting to, and ships in English and Japanese.",
   "hero.viewOnGitHub": "View on GitHub",
   "donate.alt": "Donate with PayPal",
 
@@ -89,7 +89,7 @@ export const en = {
     "Both skins ship in the app: graphite dark by default, warm paper light from the Display switcher at the bottom of the rail. Your pick is stored and restored the next time the app opens.",
   "feature.signin.title": "Sign-in in the app",
   "feature.signin.body":
-    "Press Sign in and the aws sso login command runs in a visible terminal pane. When it exits, the profile re-checks itself and the list loads.",
+    "Press Sign in and the profile's own command (aws sso login, aws login, …) runs in a visible terminal pane. When it exits, the profile re-checks itself and the list loads.",
   "feature.distro.title": "Distro-aware setup",
   "feature.distro.body":
     "The login view reads /etc/os-release: Ubuntu gets the .deb command, Amazon Linux the .rpm, and two checkboxes report which tool is still missing.",

@@ -8,10 +8,21 @@
   <description>
     <p>
       Reads your local AWS configuration, reports which profiles can
-      authenticate, lists the SSM-managed instances each profile can reach, and
-      opens an interactive shell on an instance — all from one window.
+      authenticate, lists the SSM-managed instances each profile can reach,
+      runs sign-in and session commands in an embedded terminal, and opens an
+      interactive shell on an instance — all from one window.
+    </p>
+    <p>
+      Ships with a graphite dark skin and a warm paper light skin, and in
+      English and Japanese. The login view also detects the AWS CLI and Session
+      Manager plugin and offers the install command for the current OS and
+      distribution.
     </p>
   </description>
+  <developer id="com.andikurnia">
+    <name>Andi Kurnia</name>
+  </developer>
+  <url type="homepage">https://github.com/andikurnia/rust-ssm-manager</url>
   <launchable type="desktop-id">com.andikurnia.ssmmanager.desktop</launchable>
   <categories>
     <category>Development</category>
