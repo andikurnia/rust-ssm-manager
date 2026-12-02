@@ -539,12 +539,32 @@ body {
   }
 }
 
+@keyframes pane-out {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+
 @keyframes fade-in {
   from {
     opacity: 0;
   }
   to {
     opacity: 1;
+  }
+}
+
+@keyframes fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
   }
 }
 
@@ -556,6 +576,17 @@ body {
   to {
     opacity: 1;
     transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes dialog-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
   }
 }
 
@@ -616,6 +647,12 @@ body {
   animation: pane-in var(--motion-view) var(--ease-out) both;
 }
 
+/* Exit runs at motion-fast while useOverlayExit holds the mount for 150ms,
+   so the reverse keyframes finish before the element unmounts. */
+.pane-overlay.is-closing {
+  animation: pane-out var(--motion-fast) var(--ease-out) both;
+}
+
 /* Confirmation dialog: heavier arrival for a heavier surface. */
 [role="dialog"] {
   animation: dialog-in var(--motion-ui) var(--ease-out) both;
@@ -623,6 +660,14 @@ body {
 
 .dialog-backdrop {
   animation: fade-in var(--motion-fast) var(--ease-out) both;
+}
+
+.dialog-backdrop.is-closing {
+  animation: fade-out var(--motion-fast) var(--ease-out) both;
+}
+
+[role="dialog"].is-closing {
+  animation: dialog-out var(--motion-fast) var(--ease-out) both;
 }
 
 /* Errors land immediately and visibly, then stop moving. */

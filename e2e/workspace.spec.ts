@@ -162,6 +162,10 @@ test.describe("terminal", () => {
     await expect(dialog.getByText(/aws ssm start-session --target i-0aaa111/)).toBeVisible();
 
     await dialog.getByRole("button", { name: "Cancel" }).click();
+    // The exit swaps dialog-in for dialog-out during its 150ms hold.
+    await expect
+      .poll(() => dialog.evaluate((el) => getComputedStyle(el).animationName))
+      .toBe("dialog-out");
     await expect(dialog).toBeHidden();
   });
 });

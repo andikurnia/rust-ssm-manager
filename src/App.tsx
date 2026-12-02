@@ -94,6 +94,21 @@ const TIMEZONE =
 /** setTimeout accepts at most a 32-bit delay; tokens can outlive it. */
 const MAX_TIMEOUT_MS = 2_147_483_647;
 
+/** Overlay exit: the is-closing class lands first, the state clears after
+ *  the same 150ms hold useDisclosure gives a disclosure. */
+function useOverlayExit() {
+  const [closing, setClosing] = useState(false);
+  const dismiss = (onDone: () => void) => {
+    if (closing) return;
+    setClosing(true);
+    window.setTimeout(() => {
+      setClosing(false);
+      onDone();
+    }, 150);
+  };
+  return [closing, dismiss] as const;
+}
+
 export default function App() {
   const { t, lang, setLang } = useI18n();
   const [env, setEnv] = useState<AwsEnv | null>(null);
@@ -120,6 +135,8 @@ export default function App() {
   const [activeQuery, setActiveQuery] = useState("");
   const [session, setSession] = useState<ActiveSession | null>(null);
   const [signIn, setSignIn] = useState<string | null>(null);
+  const [sessionClosing, dismissSession] = useOverlayExit();
+  const [signInClosing, dismissSignIn] = useOverlayExit();
   /** Instance whose terminal launch is awaiting confirmation. */
   const [pendingConnect, setPendingConnect] = useState<{
     target: string;
@@ -128,6 +145,7 @@ export default function App() {
   } | null>(null);
   const [connectBusy, setConnectBusy] = useState(false);
   const [connectError, setConnectError] = useState<string | null>(null);
+  const [connectClosing, dismissConnect] = useOverlayExit();
   const [logoutBusy, setLogoutBusy] = useState(false);
   /** Bumped to make the readiness check run again without changing profile. */
   const [checkNonce, setCheckNonce] = useState(0);
@@ -383,7 +401,8 @@ export default function App() {
   // pending auth failure keeps it open — the check can still claim `ready`
   // from a stale cache while the gate is deliberately closed.
   useEffect(() => {
-    if (signIn && check?.ready && !authFailed) setSignIn(null);
+    if (signIn && check?.ready && !authFailed)
+      dismissSignIn(() => setSignIn(null));
   }, [signIn, check?.ready, authFailed]);
 
   /** Resolves the command first, so the dialog shows exactly what will run. */
@@ -407,7 +426,7 @@ export default function App() {
     setConnectError(null);
     try {
       await openConnectTerminal(selected, region, pendingConnect.target);
-      setPendingConnect(null);
+      dismissConnect(() => setPendingConnect(null));
     } catch (cause) {
       setConnectError(String(cause));
       noteAuthFailure(cause);
@@ -1069,17 +1088,24 @@ export default function App() {
           {pendingConnect && (
             <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
               <div
-                className="dialog-backdrop absolute inset-0 bg-black/50"
+                className={
+                  "dialog-backdrop absolute inset-0 bg-black/50" +
+                  (connectClosing ? " is-closing" : "")
+                }
                 aria-hidden="true"
                 onClick={() => {
-                  if (!connectBusy) setPendingConnect(null);
+                  if (!connectBusy)
+                    dismissConnect(() => setPendingConnect(null));
                 }}
               />
               <div
                 role="dialog"
                 aria-modal="true"
                 aria-label={t("dialog.connectAria")}
-                className="relative w-full max-w-md rounded-box border border-base-300/60 bg-base-100 p-5 shadow-xl"
+                className={
+                  "relative w-full max-w-md rounded-box border border-base-300/60 bg-base-100 p-5 shadow-xl" +
+                  (connectClosing ? " is-closing" : "")
+                }
               >
                 <h3 className="text-base font-semibold">
                   {t("dialog.connectTitle")}
@@ -1107,8 +1133,10 @@ export default function App() {
                   <button
                     type="button"
                     className="btn btn-sm"
-                    onClick={() => setPendingConnect(null)}
-                    disabled={connectBusy}
+                    onClick={() =>
+                      dismissConnect(() => setPendingConnect(null))
+                    }
+                    disabled={connectBusy || connectClosing}
                   >
                     {t("action.cancel")}
                   </button>
@@ -1116,7 +1144,7 @@ export default function App() {
                     type="button"
                     className="btn btn-primary btn-sm"
                     onClick={() => void confirmConnect()}
-                    disabled={connectBusy}
+                    disabled={connectBusy || connectClosing}
                   >
                     {connectBusy ? (
                       <span className="loading loading-spinner loading-xs" />
@@ -1151,7 +1179,12 @@ export default function App() {
           stays above the login page; closing it lands on the login page if
           the session expired meanwhile. */}
       {session && selected && region && (
-        <div className="pane-overlay fixed inset-0 z-50 flex flex-col bg-base-100">
+        <div
+          className={
+            "pane-overlay fixed inset-0 z-50 flex flex-col bg-base-100" +
+            (sessionClosing ? " is-closing" : "")
+          }
+        >
           <div className="navbar border-b border-base-300/60 bg-base-200 px-4">
             <div className="flex-1">
               <h2 className="text-sm font-semibold">{session.label}</h2>
@@ -1186,7 +1219,7 @@ export default function App() {
             <button
               type="button"
               className="btn btn-sm"
-              onClick={() => setSession(null)}
+              onClick={() => dismissSession(() => setSession(null))}
             >
               <Icon name="close" className="size-3.5" />
               {t("action.close")}
@@ -1198,7 +1231,7 @@ export default function App() {
               profile={selected}
               region={region}
               target={session.target}
-              onEnded={() => setSession(null)}
+              onEnded={() => dismissSession(() => setSession(null))}
               onAuthError={noteAuthFailure}
             />
           </div>
@@ -1209,7 +1242,12 @@ export default function App() {
           watched — the pane stays open on exit so a failure is readable, and
           closes by itself once the profile checks out again. */}
       {signIn && (
-        <div className="pane-overlay fixed inset-0 z-50 flex flex-col bg-base-100">
+        <div
+          className={
+            "pane-overlay fixed inset-0 z-50 flex flex-col bg-base-100" +
+            (signInClosing ? " is-closing" : "")
+          }
+        >
           <div className="navbar border-b border-base-300/60 bg-base-200 px-4">
             <div className="flex-1">
               <h2 className="text-sm font-semibold">
@@ -1222,10 +1260,12 @@ export default function App() {
             <button
               type="button"
               className="btn btn-sm"
-              onClick={() => {
-                setSignIn(null);
-                finishSignIn();
-              }}
+              onClick={() =>
+                dismissSignIn(() => {
+                  setSignIn(null);
+                  finishSignIn();
+                })
+              }
             >
               <Icon name="close" className="size-3.5" />
               {t("action.done")}
