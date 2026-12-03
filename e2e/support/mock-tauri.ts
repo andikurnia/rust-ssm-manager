@@ -19,6 +19,8 @@ export type MockScenario = {
   deps: unknown;
   /** The whole fleet; pagination and search are simulated here. */
   instances: unknown[];
+  /** Account regions; null makes discovery fail so the bundled list stands. */
+  regions?: string[] | null;
 };
 
 export type InstalledMock = {
@@ -74,6 +76,7 @@ export function installTauriMock(scenario: MockScenario) {
       instance.instance_id,
       instance.computer_name,
       instance.ip_address,
+      instance.public_ip,
       instance.platform_name,
       instance.platform_type,
       instance.iam_role,
@@ -181,6 +184,12 @@ export function installTauriMock(scenario: MockScenario) {
 
       case "effective_region":
         return args?.selected || "us-east-1";
+
+      case "list_regions":
+        if (scenario.regions === null) {
+          throw new Error("Not permitted (AccessDenied)");
+        }
+        return scenario.regions ?? [];
 
       case "list_instances": {
         const all = scenario.instances as any[]; // eslint-disable-line @typescript-eslint/no-explicit-any

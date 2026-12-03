@@ -8,9 +8,13 @@ import {
   type Profile,
   type ProfileCheck,
 } from "../api";
+import { writeClipboard } from "../clipboard";
 import { MARK, useI18n, withNodes } from "../i18n";
 import type { MsgKey } from "../locales/en";
+import type { ThemeName } from "../theme";
 import { Icon, ProfileMenu, localizeNotes, useDisclosure } from "./Chrome";
+import LanguageSwitch from "./LanguageSwitch";
+import ThemeSwitch from "./ThemeSwitch";
 
 /**
  * The whole screen whenever the selected profile cannot authenticate: no
@@ -32,6 +36,8 @@ export default function LoginPage({
   onRefresh,
   onSignIn,
   refreshNonce,
+  theme,
+  onTheme,
 }: {
   profiles: Profile[] | null;
   selected: string | null;
@@ -47,8 +53,12 @@ export default function LoginPage({
   onSignIn: () => void;
   /** Bumped by every Refresh, so the dependency card re-scans the PATH. */
   refreshNonce: number;
+  /** The console skin plus the shared switcher handler: the Display pair is
+   *  reachable before the first session, not only inside the app shell. */
+  theme: ThemeName;
+  onTheme: (next: ThemeName, origin: HTMLElement) => void;
 }) {
-  const { t, lang, setLang } = useI18n();
+  const { t, lang } = useI18n();
 
   return (
     <div className="login-shell bg-base-100 text-base-content">
@@ -119,29 +129,11 @@ export default function LoginPage({
           )}
         </div>
 
-        {/* The language is settable before the first session: the OS default
-            may still be wrong for this machine, and nothing else in the
-            login rail offers a way out. */}
-        <div className="flex flex-col gap-1.5">
-          <span className="micro">{t("pref.language")}</span>
-          <div className="flex gap-1">
-            <button
-              type="button"
-              className={`btn btn-xs flex-1 ${lang === "en" ? "theme-on" : ""}`}
-              aria-pressed={lang === "en"}
-              onClick={() => setLang("en")}
-            >
-              EN
-            </button>
-            <button
-              type="button"
-              className={`btn btn-xs flex-1 ${lang === "ja" ? "theme-on" : ""}`}
-              aria-pressed={lang === "ja"}
-              onClick={() => setLang("ja")}
-            >
-              日本語
-            </button>
-          </div>
+        {/* Preferences pin to the foot of the rail: one compact row each,
+            readable at a glance without costing the identity block its room. */}
+        <div className="mt-auto flex flex-col gap-2">
+          <ThemeSwitch theme={theme} onTheme={onTheme} />
+          <LanguageSwitch />
         </div>
 
         <p className="login-foot text-xs text-base-content/80">
@@ -487,46 +479,14 @@ function DependenciesCard({ refreshNonce }: { refreshNonce: number }) {
   ];
 
   const copy = (key: string, text: string) => {
-    const fallback = () => {
-      // The webview can deny the async clipboard; select-and-copy still works.
-      const area = document.createElement("textarea");
-      area.value = text;
-      document.body.appendChild(area);
-      area.select();
-      try {
-        document.execCommand("copy");
-      } catch {
-        /* nothing else to try */
-      }
-      area.remove();
-    };
-
-    // Feedback first: the write below can hang (no clipboard permission in
-    // some webviews), and a Copy button that never answers reads as broken.
+    // Feedback first: the write can hang where the webview withholds the
+    // clipboard, and a Copy button that never answers reads as broken.
     setCopied(key);
     window.setTimeout(
       () => setCopied((current) => (current === key ? null : current)),
       1400,
     );
-
-    if (!navigator.clipboard) {
-      fallback();
-      return;
-    }
-
-    const write = navigator.clipboard.writeText(text).then(() => true);
-    // If the promise settles (resolved or rejected) we know the outcome;
-    // if it never answers, take the synchronous fallback anyway.
-    Promise.race([
-      write,
-      new Promise<boolean>((resolve) =>
-        window.setTimeout(() => resolve(false), 300),
-      ),
-    ])
-      .then((wrote) => {
-        if (!wrote) fallback();
-      })
-      .catch(fallback);
+    writeClipboard(text);
   };
 
   const open = (url: string) => {

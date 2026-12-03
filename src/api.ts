@@ -56,6 +56,8 @@ export type SsmInstance = {
   instance_id: string;
   computer_name: string | null;
   ip_address: string | null;
+  /** Public address when the instance has one; SSM reports only the private IP. */
+  public_ip: string | null;
   platform_type: string | null;
   platform_name: string | null;
   platform_version: string | null;
@@ -117,6 +119,12 @@ export const openUrl = (url: string) => invoke<void>("open_url", { url });
 /** Resolved in Rust so the UI and the API calls cannot disagree on region. */
 export const effectiveRegion = (profile: string | null, selected: string | null) =>
   invoke<string>("effective_region", { profile, selected });
+
+/** The regions the profile's account can use, read after sign-in. Rejects
+ *  when the policy refuses both discovery paths; the picker then keeps its
+ *  bundled list rather than surfacing an error for a convenience feature. */
+export const listRegions = (profile: string) =>
+  invoke<string[]>("list_regions", { profile });
 
 /** One window of instances; pass `cursor` back to continue. */
 export const listInstances = (

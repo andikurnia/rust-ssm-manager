@@ -88,9 +88,10 @@ CI calls it in every release job.
 
 ### IPC contract
 
-`src/api.ts` holds typed `invoke` wrappers for all 16 Tauri commands:
-`aws_env`, `list_profiles`, `check_profile`, `logout_profile`,
-`dependency_info`, `open_url`, `effective_region`, `list_instances`,
+`src/api.ts` holds typed `invoke` wrappers for all but one Tauri command
+(`system_locale` is read directly in `src/main.tsx`): `aws_env`,
+`list_profiles`, `check_profile`, `logout_profile`, `dependency_info`,
+`open_url`, `effective_region`, `list_regions`, `list_instances`,
 `search_instances`, `run_sign_in`, `connect_command`,
 `open_connect_terminal`, `start_session`, `pty_write`, `pty_resize`,
 `pty_kill`.
@@ -106,12 +107,15 @@ Streamed output uses Tauri `Channel`s (see `run_sign_in`, `start_session`).
   logout, `launch_command` construction.
 - `aws/client.rs` — SDK loading, region precedence, error mapping (auth
   errors are recognized here and routed to the gate).
+- `aws/regions.rs` — region discovery for the picker: EC2 `DescribeRegions`
+  (account-enabled regions), falling back to the global-infrastructure public
+  parameters, then to the frontend's bundled list.
 - `aws/deps.rs` — AWS CLI / Session Manager plugin detection (`$PATH` first,
   then installer defaults; a GUI-launched app misses the shell PATH) and
   `/etc/os-release` distro detection.
 - `aws/instances.rs` — DescribeInstanceInformation, server-side search, EC2
-  tags. `aws/session.rs` — StartSession / TerminateSession, plugin discovery.
-  `aws/i18n.rs` — readiness prose in English and Japanese.
+  tags and public IPs. `aws/session.rs` — StartSession / TerminateSession, plugin
+  discovery. `aws/i18n.rs` — readiness prose in English and Japanese.
 - `pty.rs` — PTY session registry and lifecycle (sign-in commands and
   `session-manager-plugin` both run here).
 - `launch.rs` — allowlisted `open_url` and host terminal hand-off
@@ -294,6 +298,137 @@ claim verifiable against the repo.**
   detailed notes and 8 assets (`.deb`, `.rpm`, `.AppImage`, `.flatpak`,
   `.msi`, NSIS `.exe`, `aarch64` `.dmg`, `.app.tar.gz`). Awaiting human
   publish per §6.
+
+### Shipped this session: dynamic region picker with display names
+
+- `src/regions.ts` — the bundled fallback list moved out of `App.tsx`, plus a
+  code→locale-key map so the picker renders `us-east-1 · US East (N. Virginia)`
+  (en+ja `region.name.*` entries; a region newer than the map renders as its
+  bare code). The select widened from `w-32` to `w-72`.
+- `src-tauri/src/aws/regions.rs` + `list_regions` (17 wrapped commands, 18
+  total) — after sign-in the picker asks the profile's account: EC2
+  `DescribeRegions` (enabled only) first; on refusal or an empty answer it
+  reads `/aws/service/global-infrastructure/regions` (partition-wide, so it
+  can list a not-opted-in region), querying `us-east-1` / `us-gov-west-1` /
+  `cn-north-1` because that subtree is not served everywhere. Both failing
+  returns `Err` and the bundled list stands, silently.
+- `src/App.tsx` — the fetch is keyed on `[selected, check?.ready]`, cleared on
+  profile switch and when readiness drops; `regionOptions` unions the answer
+  with the profile region and the resolved region.
+- e2e — `regions` on `MockScenario` (`null` = refusal); tests assert the
+  dynamic option and its label, and the bundled-list fallback.
+- Verified: `pnpm test` green (typecheck, 64 Rust tests, 18 e2e), `cargo fmt
+  --check`, clippy `-D warnings`. Not yet exercised against a live AWS account
+  in this session.
+
+### Shipped this session: theme-aware hover ground
+
+- `--hover-surface` (12% `--color-primary` over `--color-base-200`) now lives
+  in both theme blocks. Table rows, menu items, default/outline buttons, and
+  collapse summaries share it instead of their old 5–10% local mixtures, which
+  washed out on `console-light` and read faintly on graphite.
+  `design-system.md`'s derived-color note and button system were updated.
+- Verified with rendered screenshots of a hovered row in both skins (temporary
+  Playwright spec, removed) plus the full `pnpm test` gate.
+
+### Shipped this session: Display switch on the login page
+
+- The Display pair is now `src/components/ThemeSwitch.tsx`, rendered by both
+  the app rail and the login rail, so the skin is settable before the first
+  session. `ThemeName`, `THEME_KEY`, and `storedTheme()` moved to
+  `src/theme.ts`; `chooseTheme` in `App.tsx` anchors the reveal transition for
+  either location, and the login page receives `theme`/`onTheme` as props.
+- Both rails now put Display and Language in one compact line each at the
+  foot of the rail: `ThemeSwitch` is label + state word + daisyUI `toggle`
+  (`role="switch"`), `LanguageSwitch` is label + `select` (EN / 日本語). The
+  old two-button pill rows are gone, and the login rail pins the pair with
+  `mt-auto` above the credentials footnote.
+- The skin reveal runs at `--motion-theme: 900ms` instead of a hard-coded
+  0.5s, so the wipe reads as a deliberate transition.
+- e2e updated to the new controls: the login page switches to light, persists
+  it across a reload, and the switch stays checked; the workspace theme and
+  language tests drive the switch and the select.
+- Verified: full `pnpm test` green (typecheck, 64 Rust tests, 20 e2e) and
+  screenshots of both rails in both skins.
+
+### Shipped this session: paired instance rows hover as one record
+
+- An instance renders as two `<tr>`s (identity line, then tags) inside one
+  `<tbody>`. Row hover used to fire per `<tr>`, so hovering one line lit only
+  that line while the rest of the record stayed flat.
+- `tbody` now carries `row-pair`, and `styles.css` adds
+  `.table tbody.row-pair:hover tr { background-color: var(--hover-surface) }`
+  so both lines paint together; the per-row `group-hover` classes were
+  removed. Plain single-row tables still use `.table tbody tr:hover`.
+- e2e: a new workspace test hovers the identity cell and then the tags cell,
+  asserting both `<tr>`s report the same non-transparent background each
+  time. Verified with rendered screenshots in both skins and the full
+  `pnpm test` gate (typecheck, 64 Rust tests, 20 e2e).
+
+### Shipped this session: IP and platform merged into one table column
+
+- The table is down to four columns: Name, Instance (id over tags), a merged
+  IP / Platform cell, and Actions. The merged cell is a `rowSpan={2}` stack —
+  monospace address on the identity line, platform in muted type on the tags
+  line — matching the Instance column's two-line rhythm.
+- Locales: `table.ip` / `table.platform` replaced by `table.network`
+  ("IP / Platform", ja "IP / プラットフォーム").
+- e2e: a workspace test asserts four headers, the merged header text, and
+  that one cell carries both the address and the platform. Verified with
+  screenshots in both skins and the full `pnpm test` gate (typecheck, 64 Rust
+  tests, 21 e2e).
+
+### Shipped this session: public IP with per-address copy buttons
+
+- `SsmInstance` gained `public_ip` (Rust + TS). `attach_public_ips` in
+  `aws/instances.rs` enriches each page and search result from EC2
+  `DescribeInstances` in 200-id chunks. It is best effort: a profile without
+  `ec2:DescribeInstances`, a non-EC2 managed node, or a private-only instance
+  simply leaves the field `None`. Search matching now includes the public IP.
+- The merged cell shows `private · public` with an icon-only copy button
+  beside each address (`CopyAddress` in `App.tsx`); the icon turns into a
+  check for 1.2s after the write. `src/clipboard.ts` now owns the
+  webview-safe clipboard write (async API raced against a 300ms timer, then a
+  hidden-textarea fallback); the login page's copy buttons use it too. The
+  layout was later restacked into labelled lines (see below).
+- e2e: `web-01` shows both addresses, `db-01` shows only the private one with
+  no public button, and a clipboard read confirms `54.10.0.11` after copying.
+  Verified with screenshots in both skins plus `cargo fmt --check`, clippy
+  `-D warnings`, and the full `pnpm test` gate (typecheck, 64 Rust tests,
+  22 e2e).
+
+### Shipped this session: IP labels stacked; platform moved to the instance line
+
+- The Instance column now carries the platform on the identity line, after the
+  id and hostname (`i-… (host) · Amazon Linux 2023`), so the platform no longer
+  occupies a second column.
+- The IP column stacks `Private` above `Public`. A two-column grid aligns the
+  labels and addresses in both languages (`プライベート` / `パブリック`); a
+  missing public address renders `—` with no copy button.
+- Locales: `table.network` replaced by `table.ip`; new `ip.private` /
+  `ip.public`.
+- e2e: the column test asserts the platform text and the labelled IP rows; the
+  copy test still reads the public address from the clipboard. Verified with
+  dark/light/en/ja screenshots and the full `pnpm test` gate (typecheck, 64
+  Rust tests, 22 e2e).
+
+### Shipped this session: icon IP labels, pinned actions, equal button widths
+
+- The Private/Public words became icons (`lock` / `globe`) with the localized
+  words kept as tooltips and `sr-only` text; the two-row grid still aligns the
+  addresses, and the copy buttons sit beside each.
+- The table wrapper scrolls horizontally (`overflow-x-auto`) and the actions
+  column is `sticky right-0` (header included, `z-30` over `z-10`) so Connect
+  and Terminal stay in view at any width. Rows now carry an explicit
+  `base-100` ground and the pinned cell uses `bg-inherit`, so the hover ground
+  still paints through it.
+- Connect and Terminal stack in one column and share a single width: `w-full`
+  against the widest label, `min-w-32`, and `whitespace-nowrap`, so neither
+  updates its height by wrapping — Japanese `ターミナル` stays on one line at
+  360px.
+- e2e: icons asserted by title; a 360px viewport test asserts both actions are
+  on-screen and exactly equal in width. Verified at 1280/420/360 in both
+  languages plus the full `pnpm test` gate (typecheck, 64 Rust tests, 23 e2e).
 
 ### Next stage: Snap Store release (researched, ready to implement)
 

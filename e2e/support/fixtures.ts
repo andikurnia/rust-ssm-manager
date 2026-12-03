@@ -78,11 +78,15 @@ export function readyScenario(): MockScenario {
       aws_cli: { installed: true, version: "2.27.40" },
       ssm_plugin: { installed: true, version: null },
     },
+    // A region available only through discovery (not in the bundled list)
+    // proves the picker really switched to the account's answer.
+    regions: ["ap-northeast-1", "eu-north-1", "us-east-2"],
     instances: [
       instance({
         id: "i-0aaa111",
         host: "web-01",
         ip: "10.0.0.11",
+        publicIp: "54.10.0.11",
         tags: [
           { key: "Name", value: "web-01" },
           { key: "Env", value: "prod" },
@@ -102,6 +106,7 @@ export function readyScenario(): MockScenario {
         id: "i-0ccc333",
         host: "staging-01",
         ip: "10.0.0.33",
+        publicIp: "54.10.0.33",
         tags: [
           { key: "Name", value: "staging-01" },
           { key: "Env", value: "staging" },
@@ -136,17 +141,20 @@ function instance({
   id,
   host,
   ip,
+  publicIp = null,
   tags,
 }: {
   id: string;
   host: string;
   ip: string;
+  publicIp?: string | null;
   tags: { key: string; value: string | null }[];
 }) {
   return {
     instance_id: id,
     computer_name: host,
     ip_address: ip,
+    public_ip: publicIp,
     platform_type: "Linux",
     platform_name: "Amazon Linux",
     platform_version: "2023",

@@ -26,6 +26,29 @@ test.describe("login gate", () => {
     ).toBeHidden();
   });
 
+  test("the theme switch works before the first session and persists", async ({
+    mock,
+  }) => {
+    mock.load(signedOutScenario());
+    await mock.goto();
+
+    const html = mock.page.locator("html");
+    const theme = mock.page.getByRole("switch", { name: "Display" });
+    await expect(theme).not.toBeChecked();
+
+    await theme.click();
+    await expect(html).toHaveAttribute("data-theme", "console-light");
+    await expect(theme).toBeChecked();
+
+    // A stored preference, not a page-local flag: the login page relaunches
+    // in the chosen skin.
+    await mock.page.reload();
+    await expect(html).toHaveAttribute("data-theme", "console-light");
+    await expect(
+      mock.page.getByRole("switch", { name: "Display" }),
+    ).toBeChecked();
+  });
+
   test("the dependency card reports installed tools", async ({ mock }) => {
     mock.load(signedOutScenario());
     await mock.goto();

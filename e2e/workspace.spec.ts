@@ -21,6 +21,129 @@ test.describe("main workspace", () => {
     ).toBeVisible();
   });
 
+  test("a two-line instance highlights as one record", async ({ mock }) => {
+    mock.load(readyScenario());
+    await mock.goto();
+
+    const group = mock.page
+      .locator("tbody.row-pair")
+      .filter({ hasText: "db-01" });
+    const rows = group.locator("tr");
+    await expect(rows).toHaveCount(2);
+
+    const bg = (index: number) =>
+      rows
+        .nth(index)
+        .evaluate((el) => window.getComputedStyle(el).backgroundColor);
+
+    // Hovering the identity line must light the tags line too, and vice
+    // versa — the pair is one record, not two independent rows. The second
+    // <tr> is only its tags cell; the other columns belong to the first row
+    // via rowSpan, so hover that cell rather than the row's centre.
+    await rows.first().locator("td").first().hover();
+    await expect.poll(() => bg(0)).not.toBe("rgba(0, 0, 0, 0)");
+    const top = await bg(0);
+    await expect.poll(() => bg(1)).toBe(top);
+
+    await rows.nth(1).locator("td").first().hover();
+    await expect.poll(() => bg(0)).toBe(top);
+  });
+
+  test("platform joins the instance line and IPs stack with labels", async ({
+    mock,
+  }) => {
+    mock.load(readyScenario());
+    await mock.goto();
+
+    const headers = mock.page.locator("thead th");
+    await expect(headers).toHaveCount(4);
+    await expect(headers.nth(1)).toHaveText("Instance");
+    await expect(headers.nth(2)).toHaveText("IP");
+
+    const firstRow = mock.page
+      .locator("tbody.row-pair")
+      .filter({ hasText: "db-01" })
+      .locator("tr")
+      .first();
+
+    // The platform rides the identity line, after the id and hostname.
+    const instanceCell = firstRow.locator("td").nth(1);
+    await expect(instanceCell).toContainText("i-0bbb222");
+    await expect(instanceCell).toContainText("(db-01)");
+    await expect(instanceCell).toContainText("Amazon Linux 2023");
+
+    // The IP column stacks the addresses under icon labels.
+    const ipCell = firstRow.locator("td").nth(2);
+    await expect(ipCell.locator('[title="Private"]')).toBeVisible();
+    await expect(ipCell).toContainText("10.0.0.22");
+    await expect(ipCell.locator('[title="Public"]')).toBeVisible();
+  });
+
+  test("shows the public IP beside the private one and copies it", async ({
+    mock,
+    context,
+  }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    mock.load(readyScenario());
+    await mock.goto();
+
+    const group = mock.page
+      .locator("tbody.row-pair")
+      .filter({ hasText: "web-01" });
+    const cell = group.locator("tr").first().locator("td").nth(2);
+    await expect(cell.locator('[title="Private"]')).toBeVisible();
+    await expect(cell).toContainText("10.0.0.11");
+    await expect(cell.locator('[title="Public"]')).toBeVisible();
+    await expect(cell).toContainText("54.10.0.11");
+
+    // Private-only instances show an em dash under the Public icon and no
+    // button for it.
+    const privateOnly = mock.page
+      .locator("tbody.row-pair")
+      .filter({ hasText: "db-01" })
+      .locator("tr")
+      .first()
+      .locator("td")
+      .nth(2);
+    await expect(privateOnly.locator('[title="Public"]')).toBeVisible();
+    await expect(privateOnly).toContainText("—");
+    await expect(
+      privateOnly.getByRole("button", { name: "Copy private IP" }),
+    ).toBeVisible();
+    await expect(
+      privateOnly.getByRole("button", { name: "Copy public IP" }),
+    ).toHaveCount(0);
+
+    await cell.getByRole("button", { name: "Copy public IP" }).click();
+    await expect(cell.getByRole("button", { name: "Copied" })).toBeVisible();
+    const copied = await mock.page.evaluate(() =>
+      navigator.clipboard.readText(),
+    );
+    expect(copied).toBe("54.10.0.11");
+  });
+
+  test("row actions stay inside a narrow window", async ({ mock }) => {
+    mock.load(readyScenario());
+    await mock.page.setViewportSize({ width: 360, height: 800 });
+    await mock.goto();
+
+    const group = mock.page
+      .locator("tbody.row-pair")
+      .filter({ hasText: "web-01" });
+    const widths: number[] = [];
+    for (const name of ["Connect", "Terminal"]) {
+      const button = group.getByRole("button", { name });
+      await expect(button).toBeVisible();
+      const box = await button.boundingBox();
+      expect(box).not.toBeNull();
+      expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(360);
+      expect(box?.x ?? -1).toBeGreaterThanOrEqual(0);
+      widths.push(box?.width ?? 0);
+    }
+    // Both actions share one width, so the pair never reads ragged.
+    expect(Math.abs(widths[0] - widths[1])).toBeLessThan(1);
+  });
+
   test("shows the readiness headline and token expiry", async ({ mock }) => {
     mock.load(readyScenario());
     await mock.goto();
@@ -95,15 +218,48 @@ test.describe("main workspace", () => {
     await expect(mock.page.getByText("staging-01").first()).toBeVisible();
   });
 
+  test("region picker lists the account's regions with their names", async ({
+    mock,
+  }) => {
+    const scenario = readyScenario();
+    scenario.regions = ["eu-north-1", "us-east-2"];
+    mock.load(scenario);
+    await mock.goto();
+
+    const picker = mock.page.getByRole("combobox", { name: "Region" });
+    // The label carries both halves: the code the API takes and the name it
+    // means. eu-north-1 is absent from the bundled list, so this option can
+    // only come from list_regions.
+    await expect(picker.locator('option[value="eu-north-1"]')).toHaveText(
+      "eu-north-1 · Europe (Stockholm)",
+    );
+  });
+
+  test("region picker keeps the bundled list when discovery is refused", async ({
+    mock,
+  }) => {
+    const scenario = readyScenario();
+    scenario.regions = null;
+    mock.load(scenario);
+    await mock.goto();
+
+    const picker = mock.page.getByRole("combobox", { name: "Region" });
+    await expect(picker.locator('option[value="us-west-2"]')).toHaveText(
+      "us-west-2 · US West (Oregon)",
+    );
+    await expect(picker.locator('option[value="eu-north-1"]')).toHaveCount(0);
+  });
+
   test("theme switch persists to the document", async ({ mock }) => {
     mock.load(readyScenario());
     await mock.goto();
 
     const html = mock.page.locator("html");
-    await mock.page.getByRole("button", { name: "Light" }).click();
+    const theme = mock.page.getByRole("switch", { name: "Display" });
+    await theme.click();
     await expect(html).toHaveAttribute("data-theme", "console-light");
 
-    await mock.page.getByRole("button", { name: "Dark" }).click();
+    await theme.click();
     await expect(html).toHaveAttribute("data-theme", "console");
   });
 
@@ -112,7 +268,8 @@ test.describe("main workspace", () => {
     await mock.goto();
 
     const html = mock.page.locator("html");
-    await mock.page.getByRole("button", { name: "日本語" }).click();
+    const language = mock.page.getByRole("combobox", { name: "Language" });
+    await language.selectOption("ja");
     await expect(
       mock.page.getByRole("heading", { name: "マネージドインスタンス" }),
     ).toBeVisible();
@@ -125,7 +282,7 @@ test.describe("main workspace", () => {
       mock.page.getByRole("heading", { name: "マネージドインスタンス" }),
     ).toBeVisible();
 
-    await mock.page.getByRole("button", { name: "EN", exact: true }).click();
+    await mock.page.getByRole("combobox", { name: "言語" }).selectOption("en");
     await expect(
       mock.page.getByRole("heading", { name: "Managed instances" }),
     ).toBeVisible();

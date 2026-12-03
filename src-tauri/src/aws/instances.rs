@@ -26,6 +26,10 @@ pub struct SsmInstance {
     /// module docs in `instances.rs` and the project README.
     pub computer_name: Option<String>,
     pub ip_address: Option<String>,
+    /// Public address from EC2. SSM reports only the private one, and a
+    /// private-only instance legitimately has none; the value is filled in
+    /// best-effort after the SSM page is built.
+    pub public_ip: Option<String>,
     pub platform_type: Option<String>,
     pub platform_name: Option<String>,
     pub platform_version: Option<String>,
@@ -74,6 +78,7 @@ pub async fn page(
         .collect();
 
     attach_tags(&config, &mut items).await;
+    attach_public_ips(&config, &mut items).await;
 
     Ok(InstancePage {
         items,
@@ -129,7 +134,10 @@ pub async fn search(profile: &str, region: &str, query: &str) -> Result<Vec<SsmI
     // fleet is tagged here rather than only the rows that survive filtering.
     attach_tags(&config, &mut candidates).await;
 
-    Ok(select_matches(query, &candidates))
+    let mut matches = select_matches(query, &candidates);
+    attach_public_ips(&config, &mut matches).await;
+
+    Ok(matches)
 }
 
 /// The rows of `candidates` a query selects.
@@ -226,6 +234,7 @@ async fn search_by_tag(
         .collect();
 
     attach_tags(config, &mut matched).await;
+    attach_public_ips(config, &mut matched).await;
 
     Ok(matched)
 }
@@ -292,6 +301,57 @@ fn sort_tags(tags: &mut [InstanceTag]) {
     tags.sort_by(|a, b| a.key.cmp(&b.key));
 }
 
+/// Fills in `public_ip` for every item from a single bulk EC2 call.
+///
+/// Best effort: without `ec2:DescribeInstances` the field simply stays empty
+/// rather than failing a list that is otherwise useful — and instances with no
+/// public address are indistinguishable from that refusal, which is fine.
+async fn attach_public_ips(config: &aws_config::SdkConfig, items: &mut [SsmInstance]) {
+    if items.is_empty() {
+        return;
+    }
+
+    let ids: Vec<String> = items.iter().map(|item| item.instance_id.clone()).collect();
+    let mut found = fetch_public_ips(config, &ids).await;
+
+    for item in items.iter_mut() {
+        item.public_ip = found.remove(&item.instance_id);
+    }
+}
+
+/// `DescribeInstances` in chunks, keeping only instances that have a public
+/// address. SSM can also report non-EC2 managed nodes, which never do.
+async fn fetch_public_ips(
+    config: &aws_config::SdkConfig,
+    ids: &[String],
+) -> HashMap<String, String> {
+    let mut found: HashMap<String, String> = HashMap::new();
+    let ec2 = aws_sdk_ec2::Client::new(config);
+
+    for chunk in ids.chunks(200) {
+        let Ok(page) = ec2
+            .describe_instances()
+            .set_instance_ids(Some(chunk.to_vec()))
+            .send()
+            .await
+        else {
+            return found;
+        };
+
+        for reservation in page.reservations() {
+            for instance in reservation.instances() {
+                let (Some(id), Some(ip)) = (instance.instance_id(), instance.public_ip_address())
+                else {
+                    continue;
+                };
+                found.insert(id.to_string(), ip.to_string());
+            }
+        }
+    }
+
+    found
+}
+
 /// Whitespace-separated, lower-cased query terms. Every term must match.
 fn terms(query: &str) -> Vec<String> {
     query
@@ -306,6 +366,7 @@ fn searchable(instance: &SsmInstance) -> String {
         instance.instance_id.clone(),
         instance.computer_name.clone().unwrap_or_default(),
         instance.ip_address.clone().unwrap_or_default(),
+        instance.public_ip.clone().unwrap_or_default(),
         instance.platform_name.clone().unwrap_or_default(),
         instance.platform_type.clone().unwrap_or_default(),
         instance.platform_version.clone().unwrap_or_default(),
@@ -349,6 +410,7 @@ fn from_sdk(info: &aws_sdk_ssm::types::InstanceInformation) -> SsmInstance {
         instance_id: info.instance_id().unwrap_or_default().to_string(),
         computer_name: opt_str(info.computer_name()),
         ip_address: opt_str(info.ip_address()),
+        public_ip: None,
         platform_type: opt_str(info.platform_type().map(|value| value.as_str())),
         platform_name: opt_str(info.platform_name()),
         platform_version: opt_str(info.platform_version()),
@@ -379,6 +441,7 @@ mod tests {
             instance_id: id.to_string(),
             computer_name: Some(host.to_string()),
             ip_address: Some(ip.to_string()),
+            public_ip: None,
             platform_type: Some("Linux".to_string()),
             platform_name: Some("Amazon Linux".to_string()),
             platform_version: Some("2023".to_string()),
@@ -408,12 +471,14 @@ mod tests {
 
     #[test]
     fn matches_across_every_field() {
-        let target = instance("i-02573cafcfEXAMPLE", "db-primary", "10.0.0.9");
+        let mut target = instance("i-02573cafcfEXAMPLE", "db-primary", "10.0.0.9");
+        target.public_ip = Some("54.1.2.3".to_string());
         let haystack = searchable(&target);
 
         assert!(haystack.contains("i-02573"));
         assert!(haystack.contains("db-primary"));
         assert!(haystack.contains("10.0.0.9"));
+        assert!(haystack.contains("54.1.2.3"));
         assert!(haystack.contains("amazon linux"));
         assert!(haystack.contains("ec2instance"));
     }

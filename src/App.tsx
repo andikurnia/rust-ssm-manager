@@ -15,6 +15,7 @@ import {
   isAuthError,
   listInstances,
   listProfiles,
+  listRegions,
   logoutProfile,
   openConnectTerminal,
   searchInstances,
@@ -31,20 +32,14 @@ import {
   localizeNotes,
   useDisclosure,
 } from "./components/Chrome";
+import LanguageSwitch from "./components/LanguageSwitch";
 import LoginPage from "./components/LoginPage";
+import ThemeSwitch from "./components/ThemeSwitch";
 import Terminal from "./components/Terminal";
+import { writeClipboard } from "./clipboard";
 import { MARK, useI18n, useT, withNodes } from "./i18n";
-
-/** Regions offered in the picker; the profile's own region is always added. */
-const COMMON_REGIONS = [
-  "ap-northeast-1",
-  "ap-southeast-1",
-  "ap-southeast-3",
-  "eu-central-1",
-  "eu-west-1",
-  "us-east-1",
-  "us-west-2",
-];
+import { FALLBACK_REGIONS, regionLabel } from "./regions";
+import { THEME_KEY, storedTheme, type ThemeName } from "./theme";
 
 type ActiveSession = {
   target: string;
@@ -52,11 +47,6 @@ type ActiveSession = {
   /** Shown in the terminal header; the Name tag renders as "Instance Name". */
   tags: InstanceTag[];
 };
-
-/** The two skins of the console theme; see styles.css `@plugin daisyui/theme`. */
-type ThemeName = "console" | "console-light";
-
-const THEME_KEY = "ssm-theme";
 
 /** The Display switch as a reveal: the new skin wipes out from the button
  *  that asked for it. Webviews without the View Transitions API — and
@@ -110,7 +100,7 @@ function useOverlayExit() {
 }
 
 export default function App() {
-  const { t, lang, setLang } = useI18n();
+  const { t, lang } = useI18n();
   const [env, setEnv] = useState<AwsEnv | null>(null);
   const [profiles, setProfiles] = useState<Profile[] | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -123,6 +113,9 @@ export default function App() {
 
   const [regionChoice, setRegionChoice] = useState<string | null>(null);
   const [region, setRegion] = useState<string | null>(null);
+  /** The account's own regions; null until sign-in answers, or when the
+   *  policy refuses both discovery paths and the bundled list stands in. */
+  const [accountRegions, setAccountRegions] = useState<string[] | null>(null);
   const [items, setItems] = useState<SsmInstance[] | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
@@ -150,19 +143,18 @@ export default function App() {
   /** Bumped to make the readiness check run again without changing profile. */
   const [checkNonce, setCheckNonce] = useState(0);
   /** Which console skin is applied; mirrored to <html data-theme> below. */
-  const [theme, setTheme] = useState<ThemeName>(() => {
-    try {
-      const saved = window.localStorage.getItem(THEME_KEY);
-      if (saved === "console" || saved === "console-light") return saved;
-    } catch {
-      /* no storage, default stands */
-    }
-    return "console";
-  });
+  const [theme, setTheme] = useState<ThemeName>(storedTheme);
   /** The Display button that asked for the last switch; feeds the reveal. */
   const themeOrigin = useRef<HTMLElement | null>(null);
   /** The rail disclosure: instant open, fading close (see useDisclosure). */
   const details = useDisclosure();
+
+  /** One handler for both Display pairs (rail and login page): record which
+   *  button asked so the theme effect can anchor the reveal there. */
+  const chooseTheme = useCallback((next: ThemeName, origin: HTMLElement) => {
+    themeOrigin.current = origin;
+    setTheme(next);
+  }, []);
 
   const profile = profiles?.find((p) => p.name === selected) ?? null;
 
@@ -282,6 +274,31 @@ export default function App() {
       cancelled = true;
     };
   }, [selected, regionChoice]);
+
+  // The picker starts on the bundled list and swaps to the account's regions
+  // once the profile is known to work. Discovery needs working credentials, so
+  // it runs on readiness rather than on selection; a refusal (a policy that
+  // omits ec2:DescribeRegions and ssm:GetParametersByPath) leaves the bundled
+  // list in place, because a convenience list must never break the picker.
+  useEffect(() => {
+    if (!selected || !check?.ready) {
+      setAccountRegions(null);
+      return;
+    }
+
+    let cancelled = false;
+    listRegions(selected)
+      .then((found) => {
+        if (!cancelled) setAccountRegions(found.length > 0 ? found : null);
+      })
+      .catch(() => {
+        if (!cancelled) setAccountRegions(null);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selected, check?.ready]);
 
   // One effect owns instance data: it either opens the first window of the
   // browse list or runs a complete server-side search.
@@ -456,11 +473,14 @@ export default function App() {
   };
 
   const regionOptions = useMemo(() => {
-    const options = new Set(COMMON_REGIONS);
+    const options = new Set(accountRegions ?? FALLBACK_REGIONS);
     if (profile?.region) options.add(profile.region);
+    // `region` lags `regionChoice` by one resolution round-trip; adding both
+    // keeps the controlled select from flashing an empty value.
+    if (regionChoice) options.add(regionChoice);
     if (region) options.add(region);
     return [...options].sort();
-  }, [profile?.region, region]);
+  }, [accountRegions, profile?.region, regionChoice, region]);
 
   const canConnect = Boolean(check?.ready) && Boolean(region);
 
@@ -703,62 +723,11 @@ export default function App() {
               </button>
             </div>
 
-            {/* Preferences sit last in the rail, below the session actions. */}
-            <div className="flex flex-col gap-1.5">
-              <span className="micro">{t("pref.display")}</span>
-              <div className="flex gap-1">
-                <button
-                  type="button"
-                  className={`btn btn-xs flex-1 ${
-                    theme === "console" ? "theme-on" : ""
-                  }`}
-                  aria-pressed={theme === "console"}
-                  onClick={(event) => {
-                    themeOrigin.current = event.currentTarget;
-                    setTheme("console");
-                  }}
-                >
-                  <Icon name="moon" className="size-3" />
-                  {t("pref.dark")}
-                </button>
-                <button
-                  type="button"
-                  className={`btn btn-xs flex-1 ${
-                    theme === "console-light" ? "theme-on" : ""
-                  }`}
-                  aria-pressed={theme === "console-light"}
-                  onClick={(event) => {
-                    themeOrigin.current = event.currentTarget;
-                    setTheme("console-light");
-                  }}
-                >
-                  <Icon name="sun" className="size-3" />
-                  {t("pref.light")}
-                </button>
-              </div>
-            </div>
-
-            {/* Language mirrors the Display row: same buttons, same pill. */}
-            <div className="flex flex-col gap-1.5">
-              <span className="micro">{t("pref.language")}</span>
-              <div className="flex gap-1">
-                <button
-                  type="button"
-                  className={`btn btn-xs flex-1 ${lang === "en" ? "theme-on" : ""}`}
-                  aria-pressed={lang === "en"}
-                  onClick={() => setLang("en")}
-                >
-                  EN
-                </button>
-                <button
-                  type="button"
-                  className={`btn btn-xs flex-1 ${lang === "ja" ? "theme-on" : ""}`}
-                  aria-pressed={lang === "ja"}
-                  onClick={() => setLang("ja")}
-                >
-                  日本語
-                </button>
-              </div>
+            {/* Preferences sit last in the rail, below the session actions:
+                one compact row each, so both stay reachable in a narrow rail. */}
+            <div className="flex flex-col gap-2">
+              <ThemeSwitch theme={theme} onTheme={chooseTheme} />
+              <LanguageSwitch />
             </div>
           </aside>
 
@@ -832,7 +801,7 @@ export default function App() {
                 </div>
 
                 <select
-                  className="select select-bordered select-sm w-32 shrink-0"
+                  className="select select-bordered select-sm w-72 shrink-0"
                   aria-label={t("region.label")}
                   value={regionChoice || region || ""}
                   onChange={(event) =>
@@ -842,7 +811,7 @@ export default function App() {
                   <option value="">{t("region.auto")}</option>
                   {regionOptions.map((option) => (
                     <option key={option} value={option}>
-                      {option}
+                      {regionLabel(option, t)}
                     </option>
                   ))}
                 </select>
@@ -915,7 +884,7 @@ export default function App() {
                     )}
 
                     {items && items.length > 0 && (
-                      <div className="first:pt-4">
+                      <div className="first:pt-4 overflow-x-auto">
                         <table className="table table-sm">
                           <thead>
                             <tr className="text-xs uppercase tracking-wide text-base-content/50">
@@ -929,18 +898,15 @@ export default function App() {
                                 {t("table.instance")}
                               </th>
                               <th className="font-medium">{t("table.ip")}</th>
-                              <th className="font-medium">
-                                {t("table.platform")}
-                              </th>
-                              <th />
+                              <th className="sticky right-0 z-30 bg-base-200" />
                             </tr>
                           </thead>
                           {items.map((instance) => (
                             <tbody
                               key={instance.instance_id}
-                              className="group"
+                              className="row-pair"
                             >
-                              <tr className="group-hover:bg-base-200/70">
+                              <tr>
                                 <td rowSpan={2} className="align-middle">
                                   <div className="flex max-w-[10rem] flex-col gap-1">
                                     <span className="truncate text-sm font-semibold">
@@ -965,24 +931,66 @@ export default function App() {
                                       ({instance.computer_name})
                                     </span>
                                   )}
-                                </td>
-                                <td
-                                  rowSpan={2}
-                                  className="align-middle font-mono text-xs"
-                                >
-                                  {instance.ip_address ?? "—"}
-                                </td>
-                                <td
-                                  rowSpan={2}
-                                  className="max-w-[12rem] truncate align-middle text-xs"
-                                >
-                                  {platformLabel(instance)}
+                                  <span className="ml-2 text-base-content/60">
+                                    · {platformLabel(instance)}
+                                  </span>
                                 </td>
                                 <td rowSpan={2} className="align-middle">
-                                  <div className="flex flex-wrap gap-1">
+                                  <div className="grid grid-cols-[auto_1fr] items-center gap-x-1.5 gap-y-1">
+                                    <span
+                                      className="flex text-base-content/50"
+                                      title={t("ip.private")}
+                                    >
+                                      <Icon name="lock" className="size-3" />
+                                      <span className="sr-only">
+                                        {t("ip.private")}
+                                      </span>
+                                    </span>
+                                    <div className="flex items-center gap-1">
+                                      <span className="font-mono text-xs">
+                                        {instance.ip_address ?? "—"}
+                                      </span>
+                                      {instance.ip_address && (
+                                        <CopyAddress
+                                          value={instance.ip_address}
+                                          label={t("row.copyPrivateIp")}
+                                        />
+                                      )}
+                                    </div>
+                                    <span
+                                      className="flex text-base-content/50"
+                                      title={t("ip.public")}
+                                    >
+                                      <Icon name="globe" className="size-3" />
+                                      <span className="sr-only">
+                                        {t("ip.public")}
+                                      </span>
+                                    </span>
+                                    <div className="flex items-center gap-1">
+                                      <span className="font-mono text-xs">
+                                        {instance.public_ip ?? "—"}
+                                      </span>
+                                      {instance.public_ip && (
+                                        <CopyAddress
+                                          value={instance.public_ip}
+                                          label={t("row.copyPublicIp")}
+                                        />
+                                      )}
+                                    </div>
+                                  </div>
+                                </td>
+                                <td
+                                  rowSpan={2}
+                                  className="sticky right-0 z-10 min-w-32 bg-inherit align-middle"
+                                >
+                                  {/* Stacked so both actions inherit the
+                                      widest label's width: side by side they
+                                      diverge ("Connect" vs "Terminal") and the
+                                      pair reads ragged. */}
+                                  <div className="flex flex-col gap-1">
                                     <button
                                       type="button"
-                                      className="btn btn-xs btn-primary"
+                                      className="btn btn-xs btn-primary w-full whitespace-nowrap"
                                       disabled={!canConnect}
                                       title={
                                         canConnect
@@ -1005,7 +1013,7 @@ export default function App() {
                                     </button>
                                     <button
                                       type="button"
-                                      className="btn btn-outline btn-xs"
+                                      className="btn btn-outline btn-xs w-full whitespace-nowrap"
                                       disabled={!canConnect}
                                       title={
                                         canConnect
@@ -1030,7 +1038,7 @@ export default function App() {
                                   </div>
                                 </td>
                               </tr>
-                              <tr className="group-hover:bg-base-200/70">
+                              <tr>
                                 <td className="align-middle">
                                   <TagList
                                     tags={instance.tags.filter(
@@ -1172,6 +1180,8 @@ export default function App() {
           onRefresh={() => void load()}
           onSignIn={() => profile && setSignIn(profile.name)}
           refreshNonce={checkNonce}
+          theme={theme}
+          onTheme={chooseTheme}
         />
       )}
 
@@ -1330,6 +1340,40 @@ function platformLabel(instance: SsmInstance): string {
 
 function formatTag(tag: InstanceTag): string {
   return tag.value ? `${tag.key}=${tag.value}` : tag.key;
+}
+
+/** A copy affordance beside an address. Icon-only to keep the cell quiet;
+ *  the check confirms the write landed before it fades back. */
+function CopyAddress({ value, label }: { value: string; label: string }) {
+  const t = useT();
+  const [copied, setCopied] = useState(false);
+  const timer = useRef<number | null>(null);
+
+  useEffect(
+    () => () => {
+      if (timer.current !== null) window.clearTimeout(timer.current);
+    },
+    [],
+  );
+
+  const copy = () => {
+    writeClipboard(value);
+    setCopied(true);
+    if (timer.current !== null) window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setCopied(false), 1200);
+  };
+
+  return (
+    <button
+      type="button"
+      className="rounded-sm p-0.5 text-base-content/40 transition-colors hover:text-primary"
+      aria-label={copied ? t("action.copied") : label}
+      title={copied ? t("action.copied") : label}
+      onClick={copy}
+    >
+      <Icon name={copied ? "check" : "copy"} className="size-3" />
+    </button>
+  );
 }
 
 /** Shows the first few tags and folds the rest into a count. */

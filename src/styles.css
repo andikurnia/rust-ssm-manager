@@ -35,6 +35,17 @@
   --color-error: oklch(70% 0.16 25);
   --color-error-content: oklch(97% 0.01 25);
 
+  /* The hover ground for every interactive surface. Defined inside the theme
+     so the mix resolves against that skin's own primary and raised plane: a
+     warm lift out of graphite here, a warm step down from paper in the light
+     block. 12% keeps both steps near 10 L points — visible at a glance
+     without turning the surface into a selection state. */
+  --hover-surface: color-mix(
+    in oklab,
+    var(--color-primary) 12%,
+    var(--color-base-200)
+  );
+
   --radius-selector: 3px;
   --radius-field: 3px;
   --radius-box: 4px;
@@ -72,6 +83,14 @@
   --color-warning-content: oklch(97% 0.01 78);
   --color-error: oklch(50% 0.17 25);
   --color-error-content: oklch(97% 0.01 25);
+
+  /* See the dark block: same 12% mix, resolved against this skin's deeper
+     amber and paper-raised plane. */
+  --hover-surface: color-mix(
+    in oklab,
+    var(--color-primary) 12%,
+    var(--color-base-200)
+  );
 
   --radius-selector: 3px;
   --radius-field: 3px;
@@ -114,6 +133,7 @@
   --motion-glow: 300ms;
   --motion-ui: 250ms;
   --motion-view: 300ms;
+  --motion-theme: 900ms;
   --ease-ui: ease;
   --ease-out: cubic-bezier(0.2, 0, 0, 1);
 }
@@ -207,11 +227,7 @@ body {
     var(--color-primary) 55%,
     var(--color-base-300)
   );
-  background-color: color-mix(
-    in oklab,
-    var(--color-primary) 9%,
-    var(--color-base-200)
-  );
+  background-color: var(--hover-surface);
 }
 
 .btn:active:not(:disabled) {
@@ -263,11 +279,7 @@ body {
 }
 
 .btn-outline:hover:not(:disabled) {
-  background-color: color-mix(
-    in oklab,
-    var(--color-primary) 12%,
-    transparent
-  );
+  background-color: var(--hover-surface);
   color: var(--color-base-content);
 }
 
@@ -379,11 +391,7 @@ body {
 
 .menu :where(button, a):hover,
 .menu :where(button, a):focus-visible {
-  background-color: color-mix(
-    in oklab,
-    var(--color-primary) 10%,
-    var(--color-base-300)
-  );
+  background-color: var(--hover-surface);
   color: var(--color-base-content);
 }
 
@@ -406,11 +414,7 @@ body {
 }
 
 .collapse > summary:hover {
-  background-color: color-mix(
-    in oklab,
-    var(--color-base-content) 5%,
-    transparent
-  );
+  background-color: var(--hover-surface);
 }
 
 .badge {
@@ -471,6 +475,7 @@ body {
 }
 
 .table tbody tr {
+  background-color: var(--color-base-100);
   border-top: 1px solid color-mix(
     in oklab,
     var(--color-base-300) 60%,
@@ -479,11 +484,14 @@ body {
 }
 
 .table tbody tr:hover {
-  background-color: color-mix(
-    in oklab,
-    var(--color-primary) 6%,
-    var(--color-base-100)
-  );
+  background-color: var(--hover-surface);
+}
+
+/* An instance is two rows — identity line, then tags — but one record.
+   Hovering either line lights the pair, so the row does not split under the
+   pointer; :hover lives on the tbody so both <tr>s paint together. */
+.table tbody.row-pair:hover tr {
+  background-color: var(--hover-surface);
 }
 
 /* ----------------------------------------------------------------- motion */
@@ -876,7 +884,7 @@ body {
 
   ::view-transition-new(root) {
     clip-path: circle(0 at var(--theme-x, 50%) var(--theme-y, 50%));
-    animation: theme-reveal 0.5s cubic-bezier(0.2, 0, 0, 1) forwards;
+    animation: theme-reveal var(--motion-theme) var(--ease-out) forwards;
   }
 
   @keyframes theme-reveal {

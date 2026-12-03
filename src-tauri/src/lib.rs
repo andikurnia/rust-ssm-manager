@@ -61,6 +61,16 @@ fn effective_region(profile: Option<String>, selected: Option<String>) -> String
     region_for(profile.as_deref(), selected.as_deref())
 }
 
+/// The regions the profile's account can use, for the picker. Read after
+/// sign-in so the list reflects the account rather than a bundled table;
+/// `Err` means "keep the bundled list".
+#[tauri::command]
+async fn list_regions(profile: String) -> Result<Vec<String>, String> {
+    let region = region_for(Some(&profile), None);
+
+    aws::regions::available(&profile, &region).await
+}
+
 /// One window of instances, plus the cursor for the next one.
 #[tauri::command]
 async fn list_instances(
@@ -123,6 +133,7 @@ pub fn run() {
             dependency_info,
             open_url,
             effective_region,
+            list_regions,
             list_instances,
             search_instances,
             connect_command,
