@@ -270,10 +270,10 @@ claim verifiable against the repo.**
   `dist/` refreshed by `pnpm build`.
 - **This file**: `AGENTS.md` added; §7 must stay current from here on.
 - **Still showing the old logo (not updated)**:
-  `docs/assets/app-main.png` and `app-login.png` (landing screenshots show
-  the old chevron in the rail — need a retake in a running app);
   `public/tauri.svg` (unused default-Tauri claw art, safe to delete);
   `public/logo-old.svg` (the previous mark, kept as the user's backup).
+  (The landing screenshots were retaken with the new logo — see the
+  "landing preview" entry below.)
 
 ### Shipped this session: recolor, new 3D mark, overlay exits, Intel macOS dropped, v0.4.0
 
@@ -429,6 +429,31 @@ claim verifiable against the repo.**
 - e2e: icons asserted by title; a 360px viewport test asserts both actions are
   on-screen and exactly equal in width. Verified at 1280/420/360 in both
   languages plus the full `pnpm test` gate (typecheck, 64 Rust tests, 23 e2e).
+
+### Shipped this session: landing preview retaken to the latest view
+
+- `docs/assets/app-main.png` (1600×900) and `app-login.png` (1440×900) were
+  retaken against the current UI: new logo, four-column table, platform on
+  the instance line, stacked Private/Public IPs with copy buttons, stacked
+  sticky actions, and the Display/Language rows on both rails. They render
+  the real app code in chromium through the e2e Tauri mock with a
+  sample-data scenario (documentation addresses, `sample-sso`), captured by
+  a temporary Playwright spec that was deleted after the run.
+- Every highlight box in `landing/src/FeatureExplorer.tsx` and
+  `Showcase.tsx` was re-measured from those pixels (Playwright element
+  bounds → percent of the image); the screen-2 reel beats keep the
+  `(y − 5) / 0.9` letterbox conversion. Each box was crop-checked against
+  the source screenshot, and all 12 explorer features assert the right
+  screenshot with the spot fully inside the frame.
+- New explorer feature "Private and public IPs" (the merged IP column, en +
+  ja). Copy moved with the view: search matches public IPs too, the sticky
+  header wording dropped "platform", and Connect says the actions stay
+  pinned to the right edge. The two-skins chips now render the real logo
+  plus the Display toggle and the Language row (chips CSS restyled;
+  `--chip-ink`/`--screen-ink` deleted as unused).
+- `docs/` rebuilt (landing `tsc --noEmit && vite build`) in the same change;
+  `pnpm typecheck` green; the design check's only FAIL is the gitignored
+  `playwright-report`, outside this request.
 
 ### Next stage: Snap Store release (researched, ready to implement)
 

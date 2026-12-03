@@ -71,19 +71,22 @@ export const en = {
     "Swap profiles without leaving the window. The disclosure under the rail holds the role ARN, start URL, session name, and the file each profile is defined in.",
   "feature.search.title": "Search the whole fleet",
   "feature.search.body":
-    "Search runs against the whole fleet, not the loaded page: ids, hostnames, and private IPs all match. Reset drops you back to the full list.",
+    "Search runs against the whole fleet, not the loaded page: ids, hostnames, and private and public IPs all match. Reset drops you back to the full list.",
   "feature.tags.title": "Tag filtering",
   "feature.tags.body":
     "Tags double as filters. One click on env=staging turns that tag into the search query for the whole fleet.",
   "feature.status.title": "Status and last ping",
   "feature.status.body":
     "Every row opens with a checkbox status and carries its last ping time on hover, so a dead node is visible before you open a shell that cannot connect.",
+  "feature.ips.title": "Private and public IPs",
+  "feature.ips.body":
+    "Both addresses share one column, each with its own copy button: the private address first, the public one beneath it when the instance has one. A missing address shows a dash.",
   "feature.connect.title": "Connect or hand off",
   "feature.connect.body":
-    "Connect opens a terminal inside the window. Terminal hands the session to your default terminal app after showing the exact command it will run.",
+    "Connect opens a terminal inside the window. Terminal hands the session to your default terminal app after showing the exact command it will run. Both actions stay pinned to the right edge while the list scrolls.",
   "feature.sticky.title": "Sticky list header",
   "feature.sticky.body":
-    "The column header pins directly under the toolbar while the list scrolls, so status and platform never leave the screen.",
+    "The column header pins directly under the toolbar while the list scrolls, so name, instance, and IP never leave the screen.",
   "feature.themes.title": "Two skins",
   "feature.themes.body":
     "Both skins ship in the app: graphite dark by default, warm paper light from the Display switcher at the bottom of the rail. Your pick is stored and restored the next time the app opens.",
@@ -102,6 +105,7 @@ export const en = {
   "skins.display": "Display",
   "skins.dark": "Dark",
   "skins.light": "Light",
+  "skins.language": "Language",
 
   // Install
   "run.title": "Install",

@@ -29,56 +29,63 @@ const FEATURES: Feature[] = [
     id: "readiness",
     title: "feature.readiness.title",
     shot: "main",
-    box: [0.8, 22.5, 13.3, 8.1],
+    box: [1.3, 23.1, 12.4, 6.7],
     body: "feature.readiness.body",
   },
   {
     id: "profiles",
     title: "feature.profiles.title",
     shot: "main",
-    box: [0.8, 8.7, 13.3, 12.6],
+    box: [1.3, 9.3, 12.4, 11.6],
     body: "feature.profiles.body",
   },
   {
     id: "search",
     title: "feature.search.title",
     shot: "main",
-    box: [25.8, 1, 58.6, 4.2],
+    box: [26, 1.3, 48.2, 3.6],
     body: "feature.search.body",
   },
   {
     id: "tags",
     title: "feature.tags.title",
     shot: "main",
-    box: [33.3, 15.3, 27.9, 4.3],
+    box: [33.6, 15.8, 39.2, 3.7],
     body: "feature.tags.body",
   },
   {
     id: "status",
     title: "feature.status.title",
     shot: "main",
-    box: [14.8, 11.4, 18.9, 29.9],
+    box: [16, 11.8, 17.6, 30.7],
     body: "feature.status.body",
+  },
+  {
+    id: "ips",
+    title: "feature.ips.title",
+    shot: "main",
+    box: [72.7, 11.8, 14, 30.7],
+    body: "feature.ips.body",
   },
   {
     id: "connect",
     title: "feature.connect.title",
     shot: "main",
-    box: [81.3, 13.3, 11.2, 4.4],
+    box: [87.5, 12.7, 10.7, 5.8],
     body: "feature.connect.body",
   },
   {
     id: "sticky",
     title: "feature.sticky.title",
     shot: "main",
-    box: [14.8, 7.6, 85.2, 4.6],
+    box: [16, 8.1, 83, 3.7],
     body: "feature.sticky.body",
   },
   {
     id: "themes",
     title: "feature.themes.title",
     shot: "main",
-    box: [0.8, 92.5, 13.3, 6.5],
+    box: [1.3, 92.4, 12.4, 1.8],
     demo: "skins",
     body: "feature.themes.body",
   },
@@ -86,21 +93,21 @@ const FEATURES: Feature[] = [
     id: "signin",
     title: "feature.signin.title",
     shot: "login",
-    box: [42.3, 3.8, 38.7, 17.9],
+    box: [42.8, 4.4, 37.8, 16.4],
     body: "feature.signin.body",
   },
   {
     id: "distro",
     title: "feature.distro.title",
     shot: "login",
-    box: [42.3, 31.1, 38.7, 12.4],
+    box: [42.8, 31.8, 37.8, 10.9],
     body: "feature.distro.body",
   },
   {
     id: "install",
     title: "feature.install.title",
     shot: "login",
-    box: [42.3, 43.5, 38.7, 25.2],
+    box: [42.8, 44, 37.8, 25.9],
     body: "feature.install.body",
   },
 ];
@@ -143,9 +150,9 @@ function zoomFor(
 }
 
 /** The two skins side by side: the rail's own furniture — mark, session
- *  line, Display switcher — rendered in graphite and in paper, so the pair
- *  reads even though the app ships no light-mode screenshot. Decorative:
- *  the body copy above says everything these chips show. */
+ *  line, Display and Language rows — rendered in graphite and in paper, so
+ *  the pair reads even though the app ships no light-mode screenshot.
+ *  Decorative: the body copy above says everything these chips show. */
 function SkinsDemo() {
   const t = useT();
 
@@ -154,7 +161,13 @@ function SkinsDemo() {
       {(["dark", "light"] as const).map((skin) => (
         <div key={skin} className={`skin-chip skin-${skin}`}>
           <div className="chip-head">
-            <span className="chip-mark">&gt;</span>
+            <img
+              src="./logo.svg"
+              alt=""
+              className="chip-mark"
+              width={20}
+              height={20}
+            />
             <strong>SSM Manager</strong>
           </div>
           <p className="chip-status">
@@ -162,14 +175,20 @@ function SkinsDemo() {
             {t("skins.sso")}
           </p>
           <div className="chip-display">
-            <span>{t("skins.display")}</span>
-            <div className="chip-toggle">
-              <span className={skin === "dark" ? "on" : ""}>
-                {t("skins.dark")}
+            <div className="chip-row">
+              <span>{t("skins.display")}</span>
+              <span className="chip-pref">
+                <span className="chip-state">
+                  {skin === "dark" ? t("skins.dark") : t("skins.light")}
+                </span>
+                <span className={`chip-switch${skin === "light" ? " on" : ""}`}>
+                  <span className="chip-knob" />
+                </span>
               </span>
-              <span className={skin === "light" ? "on" : ""}>
-                {t("skins.light")}
-              </span>
+            </div>
+            <div className="chip-row">
+              <span>{t("skins.language")}</span>
+              <span className="chip-select">EN</span>
             </div>
           </div>
         </div>

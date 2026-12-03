@@ -141,7 +141,6 @@
   --screen-line: #2d2924;
   --screen-text: #ebe7e1;
   --screen-amber: #eba440;
-  --screen-ink: #160e04;
   --screen-ok: #65c281;
 }
 
@@ -314,9 +313,9 @@
 }
 
 /* Two skins, side by side: the rail's own furniture — mark, session line,
-   Display switcher — rendered in each palette, so the pair reads even
-   though the app ships no light-mode screenshot. Each chip carries its own
-   tokens; nothing here follows the page theme. */
+   Display and Language rows — rendered in each palette, so the pair reads
+   even though the app ships no light-mode screenshot. Each chip carries its
+   own tokens; nothing here follows the page theme. */
 .skins-demo {
   display: flex;
   gap: 12px;
@@ -341,7 +340,6 @@
   --chip-line: var(--screen-line);
   --chip-text: var(--screen-text);
   --chip-amber: var(--screen-amber);
-  --chip-ink: var(--screen-ink);
   --chip-ok: var(--screen-ok);
 }
 
@@ -351,7 +349,6 @@
   --chip-line: oklch(86.5% 0.012 85);
   --chip-text: oklch(22% 0.012 78);
   --chip-amber: oklch(50% 0.15 70);
-  --chip-ink: oklch(97% 0.01 85);
   --chip-ok: oklch(44% 0.13 152);
 }
 
@@ -364,17 +361,10 @@
 }
 
 .chip-mark {
-  display: grid;
-  place-items: center;
+  display: block;
   flex: none;
   width: 20px;
   height: 20px;
-  border-radius: 5px;
-  background: var(--chip-amber);
-  color: var(--chip-ink);
-  font-family: var(--font-mono);
-  font-size: 12px;
-  font-weight: 700;
 }
 
 .chip-status {
@@ -395,14 +385,20 @@
 
 .chip-display {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  flex-direction: column;
+  gap: 7px;
   padding-top: 10px;
   border-top: 1px solid var(--chip-line);
 }
 
-.chip-display > span {
+.chip-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.chip-row > span:first-child {
   font-size: 10.5px;
   font-weight: 650;
   letter-spacing: 0.08em;
@@ -410,24 +406,53 @@
   color: color-mix(in oklab, var(--chip-text) 60%, transparent);
 }
 
-.chip-toggle {
+.chip-pref {
   display: flex;
-  gap: 4px;
+  align-items: center;
+  gap: 6px;
 }
 
-.chip-toggle span {
-  padding: 3px 9px;
+.chip-state {
+  font-size: 11.5px;
+  color: color-mix(in oklab, var(--chip-text) 72%, transparent);
+}
+
+.chip-switch {
+  position: relative;
+  width: 26px;
+  height: 14px;
+  border: 1px solid var(--chip-line);
+  border-radius: 999px;
+  background: var(--chip-panel);
+}
+
+.chip-knob {
+  position: absolute;
+  top: 1px;
+  left: 1px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--chip-text) 45%, transparent);
+}
+
+.chip-switch.on {
+  background: color-mix(in oklab, var(--chip-amber) 22%, var(--chip-panel));
+  border-color: color-mix(in oklab, var(--chip-amber) 50%, transparent);
+}
+
+.chip-switch.on .chip-knob {
+  left: auto;
+  right: 1px;
+  background: var(--chip-amber);
+}
+
+.chip-select {
+  padding: 2px 8px;
   border: 1px solid var(--chip-line);
   border-radius: 4px;
   background: var(--chip-panel);
-  font-size: 11.5px;
-}
-
-.chip-toggle .on {
-  background: color-mix(in oklab, var(--chip-amber) 16%, var(--chip-panel));
-  border-color: color-mix(in oklab, var(--chip-amber) 45%, transparent);
-  color: var(--chip-amber);
-  font-weight: 600;
+  font-size: 11px;
 }
 
 @media (max-width: 560px) {
