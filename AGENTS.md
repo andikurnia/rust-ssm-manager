@@ -652,6 +652,34 @@ claim verifiable against the repo.**
   `Go to login` lands on the login page with the `ExpiredToken` alert.
 - Verified: `pnpm test` (typecheck, 66 Rust tests, 26 e2e).
 
+### Release v0.6.0
+
+- Tag `v0.6.0` pushed from `main` at `8282588`; CI run `47279213558` green
+  across all six jobs (prepare, Linux, Windows, macOS, flatpak, checksums).
+  The **draft** release carries the full "What's changed since v0.5.0" notes
+  (security pass, Simplified Chinese, flip cascade, login redesign, the three
+  confirmations, credential-refusal popup) plus the CI-appended "Verifying
+  downloads" section, and nine assets: deb, rpm, AppImage, flatpak, msi,
+  NSIS exe, arm64 dmg, app.tar.gz, SHA256SUMS. Awaiting human publish per §6.
+- Landing refreshed for the release (`e9b0732`): `app-login.png` retaken
+  against the redesigned login page (1440×900, sample-sso scenario, install
+  drawer open), the three login highlight boxes in `FeatureExplorer` and the
+  three screen-2 reel beats plus callouts in `Showcase` re-measured (the
+  composition conversion `(y−5)/0.9` still holds), manifests stamped to
+  0.6.0 so the hero's fallback version matches, `docs/` rebuilt.
+- Two CI fixes were needed on the way, each verified by re-cutting the tag
+  (moved only pre-publish; the draft survives because prepare reuses it by
+  tag name):
+  - `96003b0` — the stamp step needs `shell: bash`: Windows defaults to
+    pwsh, where `"$TAG"` is empty, so the env-based security refactor had
+    only ever worked on bash runners.
+  - `8282588` — the checksums job (new in the security pass, first live run)
+    had no checkout, so `gh release download` failed with "not a git
+    repository"; every other gh-calling job checks out.
+- Verified: the full release run; `pnpm test` green at `7f54cbb` (typecheck,
+  66 Rust tests, 26 e2e); `cargo fmt --check` and clippy `-D warnings` clean
+  at the tagged commit; landing `tsc --noEmit && vite build`.
+
 ### Next stage: Snap Store release (researched, ready to implement)
 
 Sources: Tauri's official Snapcraft guide, Snapcraft 9 docs, a real-world
