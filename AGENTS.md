@@ -700,6 +700,30 @@ claim verifiable against the repo.**
   (The screenshot eyeball was blocked by a wrong-image attachment glitch —
   verification is the DOM/computed-style assertions above.)
 
+### Shipped this session: Linux arm64 and Windows arm64 packages
+
+- The release matrix (5 jobs) gained **Linux aarch64** on
+  `ubuntu-22.04-arm` — same glibc baseline as the x86 build, producing
+  `_arm64.deb`, `aarch64.rpm`, `aarch64.AppImage` — and **Windows
+  aarch64** on `windows-11-arm`, producing `_arm64-setup.exe` and
+  `_arm64_en-US.msi`. The flatpak stays x86_64. Both runners are free and
+  unlimited on public repos (GitHub's runner reference).
+- The landing install list splits by processor: five rows (`Linux · x86_64`
+  Intel / AMD, `Linux · arm64` 64-bit ARM, `Windows · x86_64` Intel / AMD,
+  `Windows · arm64` 64-bit ARM, `macOS · arm64` Apple Silicon) with the
+  gloss muted beside the label. Every asset regex is pinned to its
+  architecture (`amd64`/`x86_64` vs `arm64`/`aarch64`) so a row can never
+  claim the other family's file; the `run.lead` copy names both processor
+  families in en/ja/zh. README's artifact table gained the arm rows.
+- **Verified** by re-dispatching the release workflow on `v0.6.0`
+  (`gh workflow run release.yml --ref main -f tag=v0.6.0`, run
+  `47288616113`, all 7 jobs green): the draft now carries 14 assets
+  including the five new arm files, `SHA256SUMS` regenerated over all of
+  them, and a script checked each of the 12 landing regexes against the
+  real asset names — exactly one match per row. Landing
+  `tsc --noEmit && vite build` green (`docs/` rebuilt in the same change);
+  design check shows no new FAILs.
+
 ### Next stage: Snap Store release (researched, ready to implement)
 
 Sources: Tauri's official Snapcraft guide, Snapcraft 9 docs, a real-world

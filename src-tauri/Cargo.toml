@@ -1,6 +1,6 @@
 [package]
 name = "ssm-manager"
-version = "0.6.0"
+version = "0.7.0"
 description = "A desktop app for managing AWS SSM sessions"
 authors = ["Andi Kurnia"]
 edition = "2024"
