@@ -152,6 +152,8 @@ jobs:
       - name: Stamp version from the tag
         env:
           TAG: ${{ needs.prepare.outputs.tag }}
+        # Windows defaults to pwsh, where "$TAG" is an empty variable.
+        shell: bash
         run: node scripts/set-version.mjs "$TAG"
 
       - uses: tauri-apps/tauri-action@v0
