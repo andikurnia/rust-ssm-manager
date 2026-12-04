@@ -236,6 +236,10 @@ jobs:
       id-token: write
       attestations: write
     steps:
+      # gh resolves the repository from the git remote; this job has no
+      # other reason to check out the source.
+      - uses: actions/checkout@v4
+
       - name: Download every release asset
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
