@@ -40,12 +40,13 @@ type Beat = {
 /**
  * Six beats of product. The main window shows the readiness verdict in the
  * rail, the fleet search, and the Connect row with its Terminal hand-off;
- * the sign-in screen shows the in-app terminal steps, the distro card, and
- * the install steps that only open when something is missing. Boxes reuse
- * the feature explorer's measurements, converted into composition space —
- * the sign-in screen letterboxes differently under object-fit, so its
- * vertical coordinates shift. Timings stay uneven, and exits are quicker
- * than entrances; the last two land together because the regions stack.
+ * the sign-in screen shows the commit that opens the in-app terminal, the
+ * distro card, and the install steps that only open when something is
+ * missing. Boxes reuse the feature explorer's measurements, converted into
+ * composition space — the sign-in screen letterboxes differently under
+ * object-fit, so its vertical coordinates shift. Timings stay uneven, and
+ * exits are quicker than entrances; the last two land together because the
+ * regions stack.
  */
 const BEATS: Beat[] = [
   {
@@ -76,24 +77,24 @@ const BEATS: Beat[] = [
     text: "reel.beat4",
     inAt: 272,
     outAt: 326,
-    box: [42.8, 3.78, 37.8, 13.78],
-    callout: ["43%", "20.5%"],
+    box: [31.1, 12.1, 37.8, 5.9],
+    callout: ["31.3%", "21%"],
     screen: 2,
   },
   {
     text: "reel.beat5",
     inAt: 334,
     outAt: 386,
-    box: [42.8, 29.78, 37.8, 12.11],
-    callout: ["43%", "24.5%"],
+    box: [31.1, 28.8, 37.8, 12.1],
+    callout: ["31.3%", "23.5%"],
     screen: 2,
   },
   {
     text: "reel.beat6",
     inAt: 334,
     outAt: 386,
-    box: [42.8, 43.33, 37.8, 28.78],
-    callout: ["43%", "73.5%"],
+    box: [31.1, 42.3, 37.8, 26.8],
+    callout: ["31.3%", "70.5%"],
     screen: 2,
   },
 ];
