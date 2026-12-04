@@ -301,8 +301,10 @@ That produces:
 |---|---|
 | Linux x86_64 | `.deb`, `.rpm`, `.AppImage` |
 | Linux x86_64 | `.flatpak` (built from `flatpak/com.andikurnia.ssmmanager.yml`) |
+| Linux arm64 | `.deb`, `.rpm`, `.AppImage` |
 | Windows x86_64 | `.msi`, NSIS `.exe` |
-| macOS arm64 | `.dmg`, `.app` |
+| Windows arm64 | `.msi`, NSIS `.exe` |
+| macOS arm64 (Apple Silicon) | `.dmg`, `.app` |
 
 The release also carries `SHA256SUMS` and a build provenance attestation, and
 the draft notes show how to check a download:

@@ -94,8 +94,14 @@ jobs:
           - label: Linux x86_64
             platform: ubuntu-22.04
             args: "--target x86_64-unknown-linux-gnu"
+          - label: Linux aarch64
+            platform: ubuntu-22.04-arm
+            args: "--target aarch64-unknown-linux-gnu"
           - label: Windows x86_64
             platform: windows-latest
+            args: ""
+          - label: Windows aarch64
+            platform: windows-11-arm
             args: ""
           - label: macOS arm64
             platform: macos-latest

@@ -112,7 +112,7 @@ export const ja: Record<MsgKey, string> = {
   // Install
   "run.title": "インストール",
   "run.lead":
-    "Linux、Windows、macOS 向けのビルド済みパッケージをインストールし、お手持ちの AWS 資格情報キャッシュでサインインできます。CLI のラッパーもエージェントもありません。",
+    "Intel/AMD（x86_64）と ARM（arm64）の両ハードウェア向けに、Linux、Windows、macOS 向けのビルド済みパッケージをインストールし、お手持ちの AWS 資格情報キャッシュでサインインできます。CLI のラッパーもエージェントもありません。",
   "run.download": "GitHub Releases からダウンロード",
   "run.dlAria": "{{platform}} 向けの {{pkg}} をダウンロード",
 

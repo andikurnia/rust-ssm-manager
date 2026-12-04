@@ -57,38 +57,67 @@ const RELEASES_API =
 type PackageAsset = {
   /** Shown as the link text — a file extension, e.g. ".deb". */
   ext: string;
-  /** Optional qualifier before the extension, e.g. "Apple Silicon". */
-  note?: string;
   /** Matches the asset's file name on the latest release. */
   re: RegExp;
 };
 
-/** What each platform downloads. OS names and extensions are literal — they
- *  are product names and machine values. Rows render as plain text until the
- *  release API hands over the real asset URLs, and stay plain for any asset
- *  that is not on the release (a missing flatpak, say). */
-const PACKAGES: { platform: string; assets: PackageAsset[] }[] = [
+/** What each platform downloads, per processor. OS names, extensions, and
+ *  the architecture tokens are literal — they are product names and machine
+ *  values; `cpu` is the human name for the architecture. The regexes pin the
+ *  architecture so an arm64 row can never claim the x86_64 asset (or the
+ *  other way round). Rows render as plain text until the release API hands
+ *  over the real asset URLs, and stay plain for any asset that is not on the
+ *  release (a missing flatpak, say). */
+const PACKAGES: {
+  platform: string;
+  arch: string;
+  cpu: string;
+  assets: PackageAsset[];
+}[] = [
   {
-    platform: "Linux (x86_64)",
+    platform: "Linux",
+    arch: "x86_64",
+    cpu: "Intel / AMD",
     assets: [
-      { ext: ".deb", re: /\.deb$/ },
-      { ext: ".rpm", re: /\.rpm$/ },
-      { ext: ".AppImage", re: /\.appimage$/i },
-      { ext: ".flatpak", re: /\.flatpak$/i },
+      { ext: ".deb", re: /amd64.*\.deb$/ },
+      { ext: ".rpm", re: /x86_64.*\.rpm$/ },
+      { ext: ".AppImage", re: /amd64.*\.appimage$/i },
+      { ext: ".flatpak", re: /x86_64.*\.flatpak$/i },
+    ],
+  },
+  {
+    platform: "Linux",
+    arch: "arm64",
+    cpu: "64-bit ARM",
+    assets: [
+      { ext: ".deb", re: /arm64.*\.deb$/ },
+      { ext: ".rpm", re: /aarch64.*\.rpm$/ },
+      { ext: ".AppImage", re: /(arm64|aarch64).*\.appimage$/i },
     ],
   },
   {
     platform: "Windows",
+    arch: "x86_64",
+    cpu: "Intel / AMD",
     assets: [
-      { ext: ".exe", re: /\.exe$/ },
-      { ext: ".msi", re: /\.msi$/ },
+      { ext: ".exe", re: /x64.*\.exe$/i },
+      { ext: ".msi", re: /x64.*\.msi$/i },
+    ],
+  },
+  {
+    platform: "Windows",
+    arch: "arm64",
+    cpu: "64-bit ARM",
+    assets: [
+      { ext: ".exe", re: /(arm64|aarch64).*\.exe$/i },
+      { ext: ".msi", re: /(arm64|aarch64).*\.msi$/i },
     ],
   },
   {
     platform: "macOS",
-    assets: [
-      { ext: ".dmg", note: "Apple Silicon", re: /aarch64.*\.dmg$/i },
-    ],
+    arch: "arm64",
+    cpu: "Apple Silicon",
+    assets: [{ ext: ".dmg", re: /aarch64.*\.dmg$/i }],
   },
 ];
 
@@ -522,22 +551,24 @@ export default function App() {
           <dl className="mt-6 flex max-w-[640px] flex-col">
             {PACKAGES.map((row) => (
               <div
-                key={row.platform}
+                key={`${row.platform}-${row.arch}`}
                 className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 border-t border-base-300 py-2.5 text-[13.5px]"
               >
-                <dt>{row.platform}</dt>
+                <dt className="flex flex-wrap items-baseline gap-x-2">
+                  <span>{`${row.platform} · ${row.arch}`}</span>
+                  <span className="text-[12.5px] text-base-content/50">
+                    {row.cpu}
+                  </span>
+                </dt>
                 <dd className="flex flex-wrap items-baseline gap-x-3 font-mono text-[13px] text-base-content/75">
                   {row.assets.map((asset) => {
                     const found = release?.assets.find((candidate) =>
                       asset.re.test(candidate.name),
                     );
-                    const label = asset.note
-                      ? `${asset.note} (${asset.ext})`
-                      : asset.ext;
-                    const key = `${asset.ext}-${asset.note ?? ""}`;
+                    const key = asset.ext;
                     const name = t("run.dlAria", {
-                      pkg: label,
-                      platform: row.platform,
+                      pkg: asset.ext,
+                      platform: `${row.platform} · ${row.arch}`,
                     });
                     return found ? (
                       <a
@@ -547,10 +578,10 @@ export default function App() {
                         aria-label={name}
                         className="text-base-content/75 hover:text-primary hover:underline"
                       >
-                        {label}
+                        {asset.ext}
                       </a>
                     ) : (
-                      <span key={key}>{label}</span>
+                      <span key={key}>{asset.ext}</span>
                     );
                   })}
                 </dd>

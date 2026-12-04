@@ -110,7 +110,7 @@ export const en = {
   // Install
   "run.title": "Install",
   "run.lead":
-    "Prebuilt packages for Linux, Windows, and macOS. Install one and sign in with the AWS credential cache you already have. No CLI wrapping, no agents.",
+    "Prebuilt packages for Linux, Windows, and macOS, on Intel/AMD (x86_64) and ARM (arm64) hardware. Install one and sign in with the AWS credential cache you already have. No CLI wrapping, no agents.",
   "run.download": "Download from GitHub Releases",
   "run.dlAria": "Download {{pkg}} for {{platform}}",
 

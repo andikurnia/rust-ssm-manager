@@ -108,7 +108,7 @@ export const zh: Record<MsgKey, string> = {
   // Install
   "run.title": "安装",
   "run.lead":
-    "适用于 Linux、Windows 和 macOS 的预构建软件包。安装后即可用现有的 AWS 凭证缓存登录。无需包装 CLI，也没有代理。",
+    "面向 Intel/AMD（x86_64）与 ARM（arm64）硬件的 Linux、Windows 和 macOS 预构建软件包。安装一个即可用现有的 AWS 凭证缓存登录。无需包装 CLI，也没有代理。",
   "run.download": "从 GitHub Releases 下载",
   "run.dlAria": "下载适用于 {{platform}} 的 {{pkg}}",
 
