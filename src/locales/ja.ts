@@ -151,6 +151,18 @@ export const ja: Record<MsgKey, string> = {
   "dialog.connectOutside":
     "セッションはこのアプリの外で実行されます。ターミナルを閉じると終了します。",
   "dialog.openTerminal": "ターミナルを開く",
+  "dialog.openExternalAria": "ブラウザで開く",
+  "dialog.openExternalTitle": "ブラウザで開きますか？",
+  "dialog.openExternalLead": "このリンクはアプリの外で開きます：",
+  "dialog.openBrowser": "ブラウザで開く",
+  "dialog.logoutAria": "ログアウト",
+  "dialog.logoutTitle": "{{name}} からログアウトしますか？",
+  "dialog.logoutLead":
+    "このプロファイルのキャッシュ済みセッションを AWS CLI キャッシュから削除します。接続するには再度サインインしてください。",
+  "dialog.credTitle": "再度サインイン",
+  "dialog.credLead":
+    "AWS がこのプロファイルの資格情報を拒否しました。ログインページから再度サインインして続行してください。",
+  "dialog.credAction": "ログインページへ",
 
   // Session overlay
   "session.instanceName": "インスタンス名: {{value}}",

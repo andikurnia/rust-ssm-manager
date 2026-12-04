@@ -218,6 +218,45 @@ test.describe("main workspace", () => {
     await expect(mock.page.getByText("staging-01").first()).toBeVisible();
   });
 
+  test("a credential refusal asks before returning to the login page", async ({
+    mock,
+  }) => {
+    mock.load(readyScenario());
+    await mock.goto();
+    await expect(
+      mock.page.getByRole("heading", { name: "Managed instances" }),
+    ).toBeVisible();
+
+    // The next token request comes back refused.
+    await mock.page.evaluate(() => {
+      const handle = window as unknown as {
+        __SSM__: { scenario: { authError?: string } };
+      };
+      handle.__SSM__.scenario.authError =
+        "ExpiredToken: The security token included in the request is expired";
+    });
+    await mock.page
+      .getByRole("searchbox", { name: "Search instances" })
+      .fill("web");
+    await mock.page.getByRole("button", { name: "Search", exact: true }).click();
+
+    // The workspace stays up behind the instruction: no silent redirect.
+    const dialog = mock.page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    await expect(
+      mock.page.getByRole("heading", { name: "Managed instances" }),
+    ).toBeVisible();
+    await expect(dialog.getByText(/AWS refused this profile/)).toBeVisible();
+
+    await dialog.getByRole("button", { name: "Go to login" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(
+      mock.page.getByRole("heading", { name: "Managed instances" }),
+    ).toBeHidden();
+    // The refusal itself lands as the login page's alert.
+    await expect(mock.page.getByText(/ExpiredToken/)).toBeVisible();
+  });
+
   test("region picker lists the account's regions with their names", async ({
     mock,
   }) => {
@@ -270,6 +309,38 @@ test.describe("main workspace", () => {
     const html = mock.page.locator("html");
     const language = mock.page.getByRole("combobox", { name: "Language" });
     await language.selectOption("ja");
+    // The rail leads and the content follows, so the swap reads as one
+    // cascade rather than the whole shell blinking.
+    await expect(mock.page.locator(".app-rail .flip-text").first()).toBeVisible();
+    await expect(mock.page.locator(".flip-char").first()).toHaveCSS(
+      "animation-name",
+      "flip-in",
+    );
+    // The wave is staggered: each character waits one step longer than the
+    // one before it, and each block starts from its own lane — texts join
+    // the sweep in document order, so the rail leads and the bar follows.
+    const wave = await mock.page.evaluate(() => {
+      const chars = Array.from(
+        document.querySelectorAll(".command-bar .flip-char"),
+      )
+        .slice(0, 3)
+        .map((el) => parseFloat(getComputedStyle(el).animationDelay));
+      const lane = (selector: string) => {
+        const el = document.querySelector(selector);
+        return el
+          ? Number(getComputedStyle(el).getPropertyValue("--flip-lane"))
+          : Number.NaN;
+      };
+      return {
+        chars,
+        railLane: lane(".app-rail .flip-text"),
+        barLane: lane(".command-bar .flip-text"),
+      };
+    });
+    expect(wave.chars[1] - wave.chars[0]).toBeCloseTo(0.012, 6);
+    expect(wave.chars[2] - wave.chars[1]).toBeCloseTo(0.012, 6);
+    expect(wave.chars[0]).toBeGreaterThan(0);
+    expect(wave.railLane).toBeLessThan(wave.barLane);
     await expect(
       mock.page.getByRole("heading", { name: "マネージドインスタンス" }),
     ).toBeVisible();
@@ -282,7 +353,13 @@ test.describe("main workspace", () => {
       mock.page.getByRole("heading", { name: "マネージドインスタンス" }),
     ).toBeVisible();
 
-    await mock.page.getByRole("combobox", { name: "言語" }).selectOption("en");
+    await mock.page.getByRole("combobox", { name: "言語" }).selectOption("zh");
+    await expect(
+      mock.page.getByRole("heading", { name: "托管实例" }),
+    ).toBeVisible();
+    await expect(html).toHaveAttribute("lang", "zh");
+
+    await mock.page.getByRole("combobox", { name: "语言" }).selectOption("en");
     await expect(
       mock.page.getByRole("heading", { name: "Managed instances" }),
     ).toBeVisible();

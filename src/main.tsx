@@ -9,11 +9,11 @@ import "./styles.css";
 /** The language is settled before the first paint: a saved choice wins,
  *  then the OS locale through Rust (sys-locale), then whatever the webview
  *  reports. Awaiting the command is one local round trip and keeps a
- *  Japanese machine from flashing English on launch. */
+ *  non-English machine from flashing English on launch. */
 async function detectLang(): Promise<Lang> {
   try {
     const saved = window.localStorage.getItem(LANG_KEY);
-    if (saved === "en" || saved === "ja") return saved;
+    if (saved === "en" || saved === "ja" || saved === "zh") return saved;
   } catch {
     /* no storage, detection stands */
   }

@@ -154,6 +154,18 @@ export const en = {
   "dialog.connectOutside":
     "The session runs outside this app. Closing the terminal ends it.",
   "dialog.openTerminal": "Open terminal",
+  "dialog.openExternalAria": "Open in browser",
+  "dialog.openExternalTitle": "Open in your browser?",
+  "dialog.openExternalLead": "This link opens outside the app:",
+  "dialog.openBrowser": "Open browser",
+  "dialog.logoutAria": "Log out",
+  "dialog.logoutTitle": "Log out of {{name}}?",
+  "dialog.logoutLead":
+    "Deletes this profile's cached session from the AWS CLI cache. You will need to sign in again to connect.",
+  "dialog.credTitle": "Sign in again",
+  "dialog.credLead":
+    "AWS refused this profile's credentials, so requests can no longer run. Sign in again from the login page to continue.",
+  "dialog.credAction": "Go to login",
 
   // Session overlay
   "session.instanceName": "Instance Name: {{value}}",

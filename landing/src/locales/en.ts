@@ -6,7 +6,7 @@ export const en = {
   // Meta (the og/twitter tags stay English — scrapers do not run JS)
   "meta.title": "SSM Manager — AWS SSM sessions without the CLI",
   "meta.description":
-    "A desktop app that opens AWS SSM sessions: profile readiness, embedded terminals, fleet search, distro-aware setup, and an English/Japanese UI in one window.",
+    "A desktop app that opens AWS SSM sessions: profile readiness, embedded terminals, fleet search, distro-aware setup, and an English/Japanese/Chinese UI in one window.",
 
   // Header
   "nav.sections": "Sections",
@@ -22,7 +22,7 @@ export const en = {
   // Hero
   "hero.tagline": "AWS SSM sessions without the CLI",
   "hero.body":
-    "A desktop window for opening Session Manager shells: it tells you when a profile is ready before you touch a terminal, runs sign-in and sessions inside the app, finds any managed instance worth connecting to, and ships in English and Japanese.",
+    "A desktop window for opening Session Manager shells: it tells you when a profile is ready before you touch a terminal, runs sign-in and sessions inside the app, finds any managed instance worth connecting to, and ships in English, Japanese, and Simplified Chinese.",
   "hero.download": "Download {{version}}",
   "donate.alt": "Donate with PayPal",
 

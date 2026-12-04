@@ -21,6 +21,9 @@ export type MockScenario = {
   instances: unknown[];
   /** Account regions; null makes discovery fail so the bundled list stands. */
   regions?: string[] | null;
+  /** When set, the instance requests refuse with this credential error —
+   *  the refusal path every token request shares. */
+  authError?: string;
 };
 
 export type InstalledMock = {
@@ -192,6 +195,7 @@ export function installTauriMock(scenario: MockScenario) {
         return scenario.regions ?? [];
 
       case "list_instances": {
+        if (scenario.authError) throw new Error(scenario.authError);
         const all = scenario.instances as any[]; // eslint-disable-line @typescript-eslint/no-explicit-any
         const offset = args?.cursor ? Number(args.cursor) : 0;
         const limit = Number(args?.limit ?? PAGE_SIZE_DEFAULT);
@@ -204,6 +208,7 @@ export function installTauriMock(scenario: MockScenario) {
       }
 
       case "search_instances": {
+        if (scenario.authError) throw new Error(scenario.authError);
         const all = scenario.instances as any[]; // eslint-disable-line @typescript-eslint/no-explicit-any
         const query = String(args?.query ?? "");
         return all.filter((instance) => matches(instance, query));

@@ -9,25 +9,28 @@ import {
 
 import { en, type MsgKey } from "./locales/en";
 import { ja } from "./locales/ja";
+import { zh } from "./locales/zh";
 
-/** The two languages the landing ships; anything else resolves to `en`. */
-export type Lang = "en" | "ja";
+/** The languages the landing ships; anything else resolves to `en`. */
+export type Lang = "en" | "ja" | "zh";
 
 /** Where a manual choice lives, mirroring the theme key's pattern. */
 export const LANG_KEY = "ssm-landing-lang";
 
-const DICTS: Record<Lang, Record<MsgKey, string>> = { en, ja };
+const DICTS: Record<Lang, Record<MsgKey, string>> = { en, ja, zh };
 
 /** A saved choice wins; otherwise the browser's own languages decide, so a
- *  Japanese visitor lands in Japanese without touching anything. */
+ *  Japanese or Chinese visitor lands in that language without touching
+ *  anything. */
 function detect(): Lang {
   try {
     const saved = window.localStorage.getItem(LANG_KEY);
-    if (saved === "en" || saved === "ja") return saved;
+    if (saved === "en" || saved === "ja" || saved === "zh") return saved;
   } catch {
     /* no storage, detection stands */
   }
   const tags = navigator.languages ?? [navigator.language];
+  if (tags.some((tag) => tag.toLowerCase().startsWith("zh"))) return "zh";
   return tags.some((tag) => tag.toLowerCase().startsWith("ja")) ? "ja" : "en";
 }
 

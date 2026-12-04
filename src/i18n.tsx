@@ -1,8 +1,9 @@
 import {
   createContext,
   Fragment,
+  useCallback,
   useContext,
-  useEffect,
+  useLayoutEffect,
   useMemo,
   useState,
   type ReactNode,
@@ -10,12 +11,19 @@ import {
 
 import { en, type MsgKey } from "./locales/en";
 import { ja } from "./locales/ja";
+import { zh } from "./locales/zh";
 
-/** The two languages the app ships; anything else resolves to `en`. */
-export type Lang = "en" | "ja";
+/** The three languages the app ships; anything else resolves to `en`. */
+export type Lang = "en" | "ja" | "zh";
 
 /** Where a manual choice lives, mirroring the theme key's pattern. */
 export const LANG_KEY = "ssm-lang";
+
+/** The language-swap cascade: each text starts its wave this many ms after
+ *  the previous one, but the whole sweep never spans more than LANE_SPREAD —
+ *  a crowded page tightens its tempo instead of trailing off. */
+const LANE_STEP = 24;
+const LANE_SPREAD = 600;
 
 /** The marker `{{var}}` becomes when the variable has to render as a React
  *  node — a mono span, usually. Pass it as the var's value, then feed the
@@ -24,12 +32,17 @@ export const LANG_KEY = "ssm-lang";
  *  spaces and glue the words together. */
 export const MARK = String.fromCharCode(0);
 
-/** "ja", "ja-JP", "en-US", … → the language the app actually ships. */
+/** "ja", "ja-JP", "zh-CN", "en-US", … → the language the app actually ships.
+ *  Every Chinese tag maps to Simplified Chinese, the only variant this app
+ *  carries. */
 export function normalizeLang(tag: string | null | undefined): Lang {
-  return tag && tag.toLowerCase().startsWith("ja") ? "ja" : "en";
+  const lower = tag?.toLowerCase() ?? "";
+  if (lower.startsWith("zh")) return "zh";
+  if (lower.startsWith("ja")) return "ja";
+  return "en";
 }
 
-const DICTS: Record<Lang, Record<MsgKey, string>> = { en, ja };
+const DICTS: Record<Lang, Record<MsgKey, string>> = { en, ja, zh };
 
 /** The message with every `{{name}}` replaced. Missing keys fall back to
  *  English — the types make that unreachable, it is only a safety net. */
@@ -64,6 +77,9 @@ export function withNodes(template: string, nodes: ReactNode[]): ReactNode[] {
 type I18n = {
   lang: Lang;
   setLang: (next: Lang) => void;
+  /** Bumped on every real language change. Text renderers key their animated
+   *  spans on it, so an element that mounts after the swap stays still. */
+  swapKey: number;
   t: (key: MsgKey, vars?: Record<string, string | number>) => string;
 };
 
@@ -78,9 +94,21 @@ export function LangProvider({
   initial: Lang;
   children: ReactNode;
 }) {
-  const [lang, setLang] = useState<Lang>(initial);
+  const [lang, setLangState] = useState<Lang>(initial);
+  const [swapKey, setSwapKey] = useState(0);
 
-  useEffect(() => {
+  // A select can fire change for the language already active; counting that
+  // as a swap would replay the whole flip for nothing.
+  const setLang = useCallback(
+    (next: Lang) => {
+      if (next === lang) return;
+      setLangState(next);
+      setSwapKey((key) => key + 1);
+    },
+    [lang],
+  );
+
+  useLayoutEffect(() => {
     document.documentElement.lang = lang;
     try {
       window.localStorage.setItem(LANG_KEY, lang);
@@ -89,13 +117,28 @@ export function LangProvider({
     }
   }, [lang]);
 
+  // Every text on screen joins the wave in document order: the rail leads,
+  // the table follows, so the swap sweeps instead of bursting. A layout
+  // effect, so the lanes are stamped before the first frame paints.
+  useLayoutEffect(() => {
+    const texts = document.querySelectorAll<HTMLElement>(".flip-text");
+    const step = texts.length
+      ? Math.min(LANE_STEP, LANE_SPREAD / texts.length)
+      : 0;
+    document.documentElement.style.setProperty("--flip-lane-step", `${step}ms`);
+    texts.forEach((node, index) =>
+      node.style.setProperty("--flip-lane", String(index)),
+    );
+  }, [swapKey]);
+
   const value = useMemo<I18n>(
     () => ({
       lang,
       setLang,
+      swapKey,
       t: (key, vars) => translate(lang, key, vars),
     }),
-    [lang],
+    [lang, setLang, swapKey],
   );
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;

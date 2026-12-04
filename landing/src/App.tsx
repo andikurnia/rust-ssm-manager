@@ -345,6 +345,14 @@ export default function App() {
               >
                 日本語
               </button>
+              <button
+                type="button"
+                className={`join-item btn btn-sm h-9 px-2.5 max-[640px]:h-11${lang === "zh" ? " btn-active" : ""}`}
+                aria-pressed={lang === "zh"}
+                onClick={() => setLang("zh")}
+              >
+                简体中文
+              </button>
             </div>
             <a
               className="btn btn-outline btn-sm gap-2 h-9 max-[640px]:h-11"

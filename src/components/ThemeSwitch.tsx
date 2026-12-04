@@ -1,5 +1,6 @@
 import { useT } from "../i18n";
 import type { ThemeName } from "../theme";
+import FlipText from "./FlipText";
 
 /** The Display row, shared by the app rail and the login page: one line,
  *  label on the left, state word and switch on the right. The switch reports
@@ -16,10 +17,12 @@ export default function ThemeSwitch({
 
   return (
     <div className="flex items-center justify-between gap-2">
-      <span className="micro">{t("pref.display")}</span>
+      <span className="micro">
+        <FlipText>{t("pref.display")}</FlipText>
+      </span>
       <label className="flex cursor-pointer items-center gap-1.5">
         <span className="text-xs text-base-content/70">
-          {isLight ? t("pref.light") : t("pref.dark")}
+          <FlipText>{isLight ? t("pref.light") : t("pref.dark")}</FlipText>
         </span>
         <input
           type="checkbox"

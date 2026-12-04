@@ -2,6 +2,23 @@ import { useCallback, useState } from "react";
 
 import { type Profile } from "../api";
 import { useI18n, type Lang } from "../i18n";
+import FlipText from "./FlipText";
+
+/** Overlay exit: the is-closing class lands first, the state clears after
+ *  the same 150ms hold useDisclosure gives a disclosure. Shared by every
+ *  confirm dialog: connect, log out, open in browser. */
+export function useOverlayExit() {
+  const [closing, setClosing] = useState(false);
+  const dismiss = (onDone: () => void) => {
+    if (closing) return;
+    setClosing(true);
+    window.setTimeout(() => {
+      setClosing(false);
+      onDone();
+    }, 150);
+  };
+  return [closing, dismiss] as const;
+}
 
 /**
  * A `<details>` that can fade before closing: opening is instant, closing
@@ -50,6 +67,11 @@ export const ICONS = {
     "M8 8h13v13H8z",
   ],
   check: ["M20 6 9 17l-5-5"],
+  info: [
+    "M12 16v-4",
+    "M12 8h.01",
+    "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0",
+  ],
   lock: ["M5 11h14v10H5z", "M8 11V7a4 4 0 0 1 8 0v4"],
   globe: [
     "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20",
@@ -89,7 +111,8 @@ export function formatTimestamp(iso: string, lang: Lang): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
 
-  return new Intl.DateTimeFormat(lang === "ja" ? "ja-JP" : "en-US", {
+  const locale = lang === "ja" ? "ja-JP" : lang === "zh" ? "zh-CN" : "en-US";
+  return new Intl.DateTimeFormat(locale, {
     dateStyle: "short",
     timeStyle: "medium",
   }).format(date);
@@ -161,7 +184,9 @@ export function ProfileMenu({
         tabIndex={0}
         className="menu dropdown-content z-50 mt-2 w-48 rounded-box bg-base-200 p-2 shadow-lg"
       >
-        <li className="menu-title">{t("menu.profiles")}</li>
+        <li className="menu-title">
+          <FlipText>{t("menu.profiles")}</FlipText>
+        </li>
         {profiles?.map((p) => (
           <li key={p.name}>
             <button
@@ -171,7 +196,7 @@ export function ProfileMenu({
             >
               <span className="truncate font-mono">{p.name}</span>
               <span className="badge badge-ghost badge-xs ml-auto">
-                {t(`kind.${p.kind}`)}
+                <FlipText>{t(`kind.${p.kind}`)}</FlipText>
               </span>
             </button>
           </li>
@@ -180,14 +205,14 @@ export function ProfileMenu({
           <li>
             <span className="flex items-center gap-2 text-xs text-base-content/60">
               <span className="loading loading-spinner loading-xs" />
-              {t("menu.loading")}
+              <FlipText>{t("menu.loading")}</FlipText>
             </span>
           </li>
         )}
         {profiles?.length === 0 && (
           <li>
             <span className="text-xs text-base-content/60">
-              {t("menu.noneFound")}
+              <FlipText>{t("menu.noneFound")}</FlipText>
             </span>
           </li>
         )}

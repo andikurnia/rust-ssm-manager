@@ -6,7 +6,7 @@ export const ja: Record<MsgKey, string> = {
   // Meta
   "meta.title": "SSM Manager — CLI なしの AWS SSM セッション",
   "meta.description":
-    "AWS SSM セッションを開くデスクトップアプリ：プロファイルの準備状況、組み込みターミナル、フリート検索、ディストロ別のセットアップ、英語・日本語 UI をひとつのウィンドウに。",
+    "AWS SSM セッションを開くデスクトップアプリ：プロファイルの準備状況、組み込みターミナル、フリート検索、ディストロ別のセットアップ、英語・日本語・中国語（簡体字）UI をひとつのウィンドウに。",
 
   // Header
   "nav.sections": "セクション",
@@ -22,7 +22,7 @@ export const ja: Record<MsgKey, string> = {
   // Hero
   "hero.tagline": "CLI なしの AWS SSM セッション",
   "hero.body":
-    "Session Manager のシェルを開くデスクトップウィンドウ。ターミナルに触れる前にプロファイルの準備状況を伝え、サインインとセッションはアプリの中で実行し、接続したいマネージドインスタンスをどこでも探せます。UI は英語と日本語に対応しています。",
+    "Session Manager のシェルを開くデスクトップウィンドウ。ターミナルに触れる前にプロファイルの準備状況を伝え、サインインとセッションはアプリの中で実行し、接続したいマネージドインスタンスをどこでも探せます。UI は英語・日本語・中国語（簡体字）に対応しています。",
   "hero.download": "{{version}} をダウンロード",
   "donate.alt": "PayPal で寄付",
 

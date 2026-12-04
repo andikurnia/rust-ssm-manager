@@ -12,7 +12,8 @@ import { writeClipboard } from "../clipboard";
 import { MARK, useI18n, withNodes } from "../i18n";
 import type { MsgKey } from "../locales/en";
 import type { ThemeName } from "../theme";
-import { Icon, ProfileMenu, localizeNotes, useDisclosure } from "./Chrome";
+import { Icon, ProfileMenu, localizeNotes, useDisclosure, useOverlayExit } from "./Chrome";
+import FlipText from "./FlipText";
 import LanguageSwitch from "./LanguageSwitch";
 import ThemeSwitch from "./ThemeSwitch";
 
@@ -59,96 +60,49 @@ export default function LoginPage({
   onTheme: (next: ThemeName, origin: HTMLElement) => void;
 }) {
   const { t, lang } = useI18n();
+  const [pendingUrl, setPendingUrl] = useState<string | null>(null);
+  const [urlBusy, setUrlBusy] = useState(false);
+  const [urlError, setUrlError] = useState<string | null>(null);
+  const [urlClosing, dismissUrl] = useOverlayExit();
+
+  /** Leaving for the browser waits for a confirm that names the URL. */
+  const confirmOpen = () => {
+    if (!pendingUrl) return;
+    setUrlBusy(true);
+    setUrlError(null);
+    void openUrl(pendingUrl)
+      .then(() => dismissUrl(() => setPendingUrl(null)))
+      .catch((cause) => setUrlError(String(cause)))
+      .finally(() => setUrlBusy(false));
+  };
+
+  /** The verdict's detail exists only when there is any: notes or steps. */
+  const detail = Boolean(
+    check && (check.notes.length > 0 || check.sign_in_steps.length > 0),
+  );
 
   return (
     <div className="login-shell bg-base-100 text-base-content">
-      {/* Left rail: identity and session state. The main navbar lives behind
-          the auth gate and must not be reachable without a session. */}
-      <aside className="login-rail">
-        <div className="rail-brand flex items-center gap-3">
+      {/* One centered column: brand, decision, commit — a single surface,
+          not chrome wrapped around one. */}
+      <main className="login-plane">
+        <div className="login-brand flex items-center justify-center gap-3">
           <img
             src="/logo.svg"
             alt=""
-            className="size-12 shrink-0"
-            width={48}
-            height={48}
+            className="size-10 shrink-0"
+            width={40}
+            height={40}
           />
           <div className="min-w-0">
             <h1 className="text-xl font-semibold tracking-tight">
               SSM Manager
             </h1>
             <p className="text-sm text-base-content/80">
-              {t("brand.tagline")}
+              <FlipText>{t("brand.tagline")}</FlipText>
             </p>
           </div>
         </div>
-
-        <div className="flex flex-col gap-3">
-          <span className="micro">{t("rail.profile")}</span>
-          <ProfileMenu
-            profiles={profiles}
-            selected={selected}
-            onSelect={onSelect}
-          />
-          {profile && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="font-mono text-sm font-medium">
-                {profile.name}
-              </span>
-              <span className="badge badge-outline badge-xs">
-                {t(`kind.${profile.kind}`)}
-              </span>
-            </div>
-          )}
-          {profile && profile.account_id && (
-            <span className="font-mono text-xs text-base-content/60">
-              {profile.account_id}
-            </span>
-          )}
-          {profile && (
-            <div className="flex items-start gap-2 text-xs text-base-content/80">
-              {check ? (
-                <>
-                  <span
-                    className={`mt-1 inline-block size-2 shrink-0 rounded-full ${
-                      check.ready ? "bg-success" : "bg-warning"
-                    }`}
-                    aria-hidden="true"
-                  />
-                  <span>{check.headline}</span>
-                </>
-              ) : (
-                !error && (
-                  <span className="flex items-center gap-2 text-base-content/60">
-                    <span className="loading loading-spinner loading-xs" />
-                    {t("login.checking")}
-                  </span>
-                )
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* Preferences pin to the foot of the rail: one compact row each,
-            readable at a glance without costing the identity block its room. */}
-        <div className="mt-auto flex flex-col gap-2">
-          <ThemeSwitch theme={theme} onTheme={onTheme} />
-          <LanguageSwitch />
-        </div>
-
-        <p className="login-foot text-xs text-base-content/80">
-          {env
-            ? withNodes(t("login.credsFootPath", { path: MARK }), [
-                <span key="path" className="font-mono">
-                  {env.config_path}
-                </span>,
-              ])
-            : t("login.credsFoot")}
-        </p>
-      </aside>
-
-      {/* Right plane: everything that acts. */}
-      <main className="login-plane">
         {error && (
           <div className="space-y-2">
             <div role="alert" className="alert alert-error alert-soft text-sm">
@@ -166,7 +120,7 @@ export default function LoginPage({
                 ) : (
                   <>
                     <Icon name="refresh" className="size-3.5" />
-                    {t("action.retry")}
+                    <FlipText>{t("action.retry")}</FlipText>
                   </>
                 )}
               </button>
@@ -186,7 +140,9 @@ export default function LoginPage({
         {profiles === null && !error && (
           <div className="flex flex-col items-center justify-center gap-2 py-10 text-sm text-base-content/60">
             <span className="loading loading-spinner loading-md" />
-            <span>{t("login.loadingProfiles")}</span>
+            <span>
+              <FlipText>{t("login.loadingProfiles")}</FlipText>
+            </span>
           </div>
         )}
 
@@ -194,61 +150,237 @@ export default function LoginPage({
           <NoProfiles env={env} onReload={onRefresh} />
         )}
 
-        {profile && check && (
-          <div className="flex flex-col gap-4">
-            {check.notes.length > 0 && (
-              <ul className="ml-4 list-disc space-y-1 text-sm text-base-content/70">
-                {check.notes.map((note) => (
-                  <li key={note}>{localizeNotes(note, lang)}</li>
-                ))}
-              </ul>
-            )}
-
-            {check.sign_in_steps.length > 0 && (
-              <ol className="space-y-2 text-sm">
-                {check.sign_in_steps.map((step, index) => (
-                  <li key={step} className="flex gap-2">
-                    <span className="badge badge-ghost badge-xs mt-0.5 shrink-0 font-mono">
-                      {index + 1}
+        {/* One compact block: picker and identity share a line, then the
+            verdict sits beside its actions. Notes and steps ride a hover
+            tooltip, so the page never grows past the window. */}
+        {profiles !== null && (
+          <div className="flex flex-col gap-2">
+            <span className="micro">
+              <FlipText>{t("rail.profile")}</FlipText>
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <ProfileMenu
+                profiles={profiles}
+                selected={selected}
+                onSelect={onSelect}
+              />
+              {profile && (
+                <>
+                  <span className="font-mono text-sm font-medium">
+                    {profile.name}
+                  </span>
+                  <span className="badge badge-outline badge-xs">
+                    <FlipText>{t(`kind.${profile.kind}`)}</FlipText>
+                  </span>
+                  {profile.account_id && (
+                    <span className="font-mono text-xs text-base-content/60">
+                      {profile.account_id}
                     </span>
-                    <span>{step}</span>
-                  </li>
-                ))}
-              </ol>
-            )}
-
-            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-base-300 pt-4">
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={onRefresh}
-                disabled={busy}
-              >
-                {busy ? (
-                  <span className="loading loading-spinner loading-xs" />
-                ) : (
-                  <>
-                    <Icon name="refresh" className="size-3.5" />
-                    {t("action.refresh")}
-                  </>
-                )}
-              </button>
-              {check.launch_command && (
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  onClick={onSignIn}
-                >
-                  <Icon name="terminal" className="size-4" />
-                  {t("action.signIn")}
-                </button>
+                  )}
+                </>
               )}
             </div>
+
+            {profile && (
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div
+                  className="login-status group relative flex items-center gap-2 text-xs text-base-content/80"
+                  tabIndex={detail ? 0 : undefined}
+                  aria-describedby={detail ? "readiness-detail" : undefined}
+                >
+                  {check ? (
+                    <>
+                      <span
+                        className={`inline-block size-2 shrink-0 rounded-full ${
+                          check.ready ? "bg-success" : "bg-warning"
+                        }`}
+                        aria-hidden="true"
+                      />
+                      <span>
+                        <FlipText>{check.headline}</FlipText>
+                      </span>
+                      {detail && (
+                        <Icon name="info" className="size-3.5 opacity-60" />
+                      )}
+                    </>
+                  ) : (
+                    !error && (
+                      <span className="flex items-center gap-2 text-base-content/60">
+                        <span className="loading loading-spinner loading-xs" />
+                        <FlipText>{t("login.checking")}</FlipText>
+                      </span>
+                    )
+                  )}
+
+                  {/* The detail rides with the verdict: hover or keyboard
+                      focus opens it, and aria-describedby keeps it
+                      announced even while the panel is closed. */}
+                  {detail && check && (
+                    <div
+                      id="readiness-detail"
+                      className="absolute left-0 top-full z-40 mt-1 hidden w-96 max-w-[calc(100vw-3rem)] rounded-box border border-base-300/60 bg-base-200 p-3 text-left shadow-lg group-hover:block group-focus-within:block"
+                    >
+                      {check.notes.length > 0 && (
+                        <ul className="ml-4 list-disc space-y-1 text-sm text-base-content/80">
+                          {check.notes.map((note) => (
+                            <li key={note}>
+                              <FlipText>{localizeNotes(note, lang)}</FlipText>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      {check.sign_in_steps.length > 0 && (
+                        <ol
+                          className={`space-y-2 text-sm${
+                            check.notes.length > 0
+                              ? " mt-2 border-t border-base-300/60 pt-2"
+                              : ""
+                          }`}
+                        >
+                          {check.sign_in_steps.map((step, index) => (
+                            <li key={step} className="flex gap-2">
+                              <span className="badge badge-ghost badge-xs mt-0.5 shrink-0 font-mono">
+                                {index + 1}
+                              </span>
+                              <span>
+                                <FlipText>{step}</FlipText>
+                              </span>
+                            </li>
+                          ))}
+                        </ol>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {/* Commit beside the verdict: Sign in stays the dominant
+                    control, Refresh the smaller path next to it. */}
+                <div className="login-actions flex flex-wrap items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={onRefresh}
+                    disabled={busy}
+                  >
+                    {busy ? (
+                      <span className="loading loading-spinner loading-xs" />
+                    ) : (
+                      <>
+                        <Icon name="refresh" className="size-3.5" />
+                        <FlipText>{t("action.refresh")}</FlipText>
+                      </>
+                    )}
+                  </button>
+                  {check?.launch_command && (
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-lg"
+                      onClick={onSignIn}
+                    >
+                      <Icon name="terminal" className="size-5" />
+                      <FlipText>{t("action.signIn")}</FlipText>
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
         )}
 
-        <DependenciesCard refreshNonce={refreshNonce} />
+        <DependenciesCard
+          refreshNonce={refreshNonce}
+          onRequestOpen={(url) => {
+            setUrlError(null);
+            setPendingUrl(url);
+          }}
+        />
       </main>
+
+      {/* Footer band: metadata left, preferences right — the rail's buried
+          switches now live at the page's foot. */}
+      <footer className="login-footer">
+        <p className="text-xs text-base-content/80">
+          <FlipText>
+            {env
+              ? withNodes(t("login.credsFootPath", { path: MARK }), [
+                  <span key="path" className="font-mono">
+                    {env.config_path}
+                  </span>,
+                ])
+              : t("login.credsFoot")}
+          </FlipText>
+        </p>
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+          <ThemeSwitch theme={theme} onTheme={onTheme} />
+          <LanguageSwitch />
+        </div>
+      </footer>
+
+      {/* Leaving for the browser: confirm first, with the exact URL. */}
+      {pendingUrl && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className={
+              "dialog-backdrop absolute inset-0 bg-black/50" +
+              (urlClosing ? " is-closing" : "")
+            }
+            aria-hidden="true"
+            onClick={() => {
+              if (!urlBusy) dismissUrl(() => setPendingUrl(null));
+            }}
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={t("dialog.openExternalAria")}
+            className={
+              "relative w-full max-w-md rounded-box border border-base-300/60 bg-base-100 p-5 shadow-xl" +
+              (urlClosing ? " is-closing" : "")
+            }
+          >
+            <h3 className="text-base font-semibold">
+              <FlipText>{t("dialog.openExternalTitle")}</FlipText>
+            </h3>
+            <p className="mt-2 text-sm text-base-content/70">
+              <FlipText>{t("dialog.openExternalLead")}</FlipText>
+            </p>
+            <pre className="mt-2 overflow-x-auto rounded-box bg-base-200 p-3 text-left font-mono text-sm break-all">
+              {pendingUrl}
+            </pre>
+            {urlError && (
+              <div
+                role="alert"
+                className="alert alert-error alert-soft mt-3 text-sm"
+              >
+                <span>{urlError}</span>
+              </div>
+            )}
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => dismissUrl(() => setPendingUrl(null))}
+                disabled={urlBusy || urlClosing}
+              >
+                <FlipText>{t("action.cancel")}</FlipText>
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={confirmOpen}
+                disabled={urlBusy || urlClosing}
+              >
+                {urlBusy ? (
+                  <span className="loading loading-spinner loading-xs" />
+                ) : (
+                  <Icon name="externalLink" className="size-4" />
+                )}
+                <FlipText>{t("dialog.openBrowser")}</FlipText>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -396,13 +528,19 @@ type DepRow = {
  * the official downloads. A failed scan degrades to links without statuses
  * rather than blocking the card.
  */
-function DependenciesCard({ refreshNonce }: { refreshNonce: number }) {
+function DependenciesCard({
+  refreshNonce,
+  onRequestOpen,
+}: {
+  refreshNonce: number;
+  /** Every outbound URL waits for the page-level confirm dialog. */
+  onRequestOpen: (url: string) => void;
+}) {
   const { t } = useI18n();
   const [deps, setDeps] = useState<DependencyInfo | null>(null);
   const [unavailable, setUnavailable] = useState(false);
   const [override, setOverride] = useState<OsKey | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
-  const [linkError, setLinkError] = useState<string | null>(null);
   /** The install drawer: open while something is missing, collapsed on a
    *  machine that already has everything. */
   const steps = useDisclosure(true);
@@ -489,15 +627,14 @@ function DependenciesCard({ refreshNonce }: { refreshNonce: number }) {
     writeClipboard(text);
   };
 
-  const open = (url: string) => {
-    setLinkError(null);
-    void openUrl(url).catch((cause) => setLinkError(String(cause)));
-  };
-
   return (
-    <div className="border-t border-base-300 pt-5">
-      <h3 className="text-base font-semibold">{t("deps.title")}</h3>
-      <p className="mt-1 text-xs text-base-content/60">{t("deps.lead")}</p>
+    <div className="border-t border-base-300 pt-4">
+      <h3 className="text-base font-semibold">
+        <FlipText>{t("deps.title")}</FlipText>
+      </h3>
+      <p className="mt-1 text-xs text-base-content/60">
+        <FlipText>{t("deps.lead")}</FlipText>
+      </p>
 
       <div className="mt-3 rounded-box border border-base-300/60 bg-base-200/60 px-3 py-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -506,13 +643,13 @@ function DependenciesCard({ refreshNonce }: { refreshNonce: number }) {
               className="inline-block size-1.5 rounded-full bg-success"
               aria-hidden="true"
             />
-            {t("deps.detected")}{" "}
+            <FlipText>{t("deps.detected")}</FlipText>{" "}
             <strong className="font-semibold text-base-content">
               {detectedLabel}
             </strong>
           </span>
           <span className="flex flex-wrap items-center gap-2 whitespace-nowrap text-xs text-base-content/60">
-            {t("deps.installFor")}
+            <FlipText>{t("deps.installFor")}</FlipText>
             <select
               className="select select-bordered select-sm"
               aria-label={t("deps.osLabel")}
@@ -545,11 +682,13 @@ function DependenciesCard({ refreshNonce }: { refreshNonce: number }) {
                   }`}
                 />
                 AWS CLI
-                {deps.aws_cli.installed
-                  ? deps.aws_cli.version
-                    ? ` · v${deps.aws_cli.version}`
-                    : t("deps.installed")
-                  : t("deps.notInstalled")}
+                <FlipText>
+                  {deps.aws_cli.installed
+                    ? deps.aws_cli.version
+                      ? ` · v${deps.aws_cli.version}`
+                      : t("deps.installed")
+                    : t("deps.notInstalled")}
+                </FlipText>
               </span>
               <span className="flex items-center gap-1.5 text-xs text-base-content/80">
                 <Icon
@@ -559,15 +698,17 @@ function DependenciesCard({ refreshNonce }: { refreshNonce: number }) {
                   }`}
                 />
                 SSM plugin
-                {deps.ssm_plugin.installed
-                  ? t("deps.installed")
-                  : t("deps.notInstalled")}
+                <FlipText>
+                  {deps.ssm_plugin.installed
+                    ? t("deps.installed")
+                    : t("deps.notInstalled")}
+                </FlipText>
               </span>
             </>
           )}
           {unavailable && (
             <span className="text-xs text-base-content/60">
-              {t("deps.statusUnavailable")}
+              <FlipText>{t("deps.statusUnavailable")}</FlipText>
             </span>
           )}
         </div>
@@ -586,7 +727,7 @@ function DependenciesCard({ refreshNonce }: { refreshNonce: number }) {
             steps.toggle();
           }}
         >
-          {t("deps.steps")}
+          <FlipText>{t("deps.steps")}</FlipText>
         </summary>
         <div className="collapse-content px-0 pb-0">
       {rows.map((row, index) => (
@@ -598,7 +739,9 @@ function DependenciesCard({ refreshNonce }: { refreshNonce: number }) {
         >
           <div>
             <div className="text-sm font-semibold">{row.name}</div>
-            <p className="mt-0.5 text-xs text-base-content/60">{row.why}</p>
+            <p className="mt-0.5 text-xs text-base-content/60">
+              <FlipText>{row.why}</FlipText>
+            </p>
           </div>
 
           <div className="flex items-start gap-2 rounded-box border border-base-300/60 bg-base-200/60 px-3 py-2">
@@ -623,7 +766,7 @@ function DependenciesCard({ refreshNonce }: { refreshNonce: number }) {
               ) : (
                 <>
                   <Icon name="copy" className="size-3" />
-                  {t("action.copy")}
+                  <FlipText>{t("action.copy")}</FlipText>
                 </>
               )}
             </button>
@@ -633,43 +776,39 @@ function DependenciesCard({ refreshNonce }: { refreshNonce: number }) {
             <button
               type="button"
               className="btn btn-primary btn-xs"
-              onClick={() => open(row.url)}
+              onClick={() => onRequestOpen(row.url)}
             >
               <Icon name="externalLink" className="size-3" />
-              {t(row.label)}
+              <FlipText>{t(row.label)}</FlipText>
             </button>
             <button
               type="button"
               className="link text-xs text-base-content/60 hover:text-primary"
-              onClick={() => open(row.docs)}
+              onClick={() => onRequestOpen(row.docs)}
             >
-              {t("deps.installGuide")}
+              <FlipText>{t("deps.installGuide")}</FlipText>
             </button>
           </div>
 
           {row.foot && (
-            <p className="text-[11px] text-base-content/60">{t(row.foot)}</p>
+            <p className="text-[11px] text-base-content/60">
+              <FlipText>{t(row.foot)}</FlipText>
+            </p>
           )}
         </div>
       ))}
 
-      {linkError && (
-        <div
-          role="alert"
-          className="alert alert-error alert-soft mt-3 text-xs"
-        >
-          <span>{linkError}</span>
-        </div>
-      )}
         </div>
       </details>
 
       <p className="mt-1 text-[11px] text-base-content/60">
-        {withNodes(t("deps.pathFoot", { path: MARK }), [
-          <span key="path" className="font-mono">
-            PATH
-          </span>,
-        ])}
+        <FlipText>
+          {withNodes(t("deps.pathFoot", { path: MARK }), [
+            <span key="path" className="font-mono">
+              PATH
+            </span>,
+          ])}
+        </FlipText>
       </p>
     </div>
   );
@@ -684,16 +823,20 @@ function NoProfiles({ env, onReload }: { env: AwsEnv | null; onReload: () => voi
         name="alertTriangle"
         className="mx-auto size-8 text-base-content/55"
       />
-      <p className="mt-3 text-sm font-medium">{t("none.title")}</p>
+      <p className="mt-3 text-sm font-medium">
+        <FlipText>{t("none.title")}</FlipText>
+      </p>
       <p className="mt-1 text-xs text-base-content/60">
-        {withNodes(t("none.body", { a: MARK, b: MARK }), [
-          <span key="a" className="font-mono">
-            aws configure
-          </span>,
-          <span key="b" className="font-mono">
-            aws configure sso
-          </span>,
-        ])}
+        <FlipText>
+          {withNodes(t("none.body", { a: MARK, b: MARK }), [
+            <span key="a" className="font-mono">
+              aws configure
+            </span>,
+            <span key="b" className="font-mono">
+              aws configure sso
+            </span>,
+          ])}
+        </FlipText>
       </p>
       {env && (
         <p className="mt-2 font-mono text-xs text-base-content/60">
@@ -702,7 +845,7 @@ function NoProfiles({ env, onReload }: { env: AwsEnv | null; onReload: () => voi
       )}
       <button type="button" className="btn btn-sm mt-4" onClick={onReload}>
         <Icon name="refresh" className="size-3.5" />
-        {t("action.reload")}
+        <FlipText>{t("action.reload")}</FlipText>
       </button>
     </div>
   );

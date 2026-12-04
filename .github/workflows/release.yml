@@ -43,8 +43,13 @@ jobs:
 
       - name: Resolve and validate the version
         id: version
+        env:
+          # The dispatch input is untrusted text: it reaches the shell only
+          # through the environment, never through the `run:` script itself.
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
-          tag="${{ github.event.inputs.tag || github.ref_name }}"
+          tag="${INPUT_TAG:-$REF_NAME}"
           if ! printf '%s' "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$'; then
             echo "::error::tag '$tag' is not a semver release tag (vX.Y.Z)"
             exit 1
@@ -53,7 +58,9 @@ jobs:
           echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
 
       - name: Stamp the version into every manifest
-        run: node scripts/set-version.mjs "${{ steps.version.outputs.tag }}"
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: node scripts/set-version.mjs "$TAG"
 
       - name: Create (or reuse) a draft release
         id: release
@@ -108,8 +115,10 @@ jobs:
 
       - name: Add the macOS cross target
         if: startsWith(matrix.platform, 'macos')
+        env:
+          ARGS: ${{ matrix.args }}
         run: |
-          case "${{ matrix.args }}" in
+          case "$ARGS" in
             *aarch64-apple-darwin*) rustup target add aarch64-apple-darwin ;;
           esac
 
@@ -141,7 +150,9 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Stamp version from the tag
-        run: node scripts/set-version.mjs "${{ needs.prepare.outputs.tag }}"
+        env:
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: node scripts/set-version.mjs "$TAG"
 
       - uses: tauri-apps/tauri-action@v0
         env:
@@ -166,7 +177,9 @@ jobs:
           node-version: 22
 
       - name: Stamp version from the tag
-        run: node scripts/set-version.mjs "${{ needs.prepare.outputs.tag }}"
+        env:
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: node scripts/set-version.mjs "$TAG"
 
       - name: Install flatpak and flatpak-builder
         run: |
@@ -180,6 +193,8 @@ jobs:
             org.freedesktop.Sdk.Extension.node22//24.08
 
       - name: Build the Flatpak
+        env:
+          TAG: ${{ needs.prepare.outputs.tag }}
         run: |
           # Network for the build commands is granted in the manifest
           # (build-args: --share=network) — flatpak-builder itself has no
@@ -193,7 +208,7 @@ jobs:
             flatpak/com.andikurnia.ssmmanager.yml
           flatpak build-bundle \
             flatpak/repo \
-            "SSM-Manager-${{ needs.prepare.outputs.tag }}-x86_64.flatpak" \
+            "SSM-Manager-${TAG}-x86_64.flatpak" \
             com.andikurnia.ssmmanager
 
       - name: Attach the Flatpak to the release
@@ -206,3 +221,69 @@ jobs:
           gh release upload "$TAG" \
             "SSM-Manager-${TAG}-x86_64.flatpak" \
             --clobber
+
+  # Runs after every bundle job, so the manifest covers the whole draft
+  # instead of racing the matrix. The checksum file is published as an asset
+  # and the notes say how to verify it.
+  checksums:
+    name: Checksums and provenance
+    needs: [prepare, build, flatpak]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Download every release asset
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          mkdir -p dist
+          gh release download "$TAG" --dir dist --clobber
+          rm -f dist/SHA256SUMS
+          # `sha256sum *` would include the manifest it is writing; find fixes
+          # the file list before the redirect creates SHA256SUMS.
+          (cd dist && find . -maxdepth 1 -type f ! -name SHA256SUMS -print0 \
+            | sort -z | xargs -0 sha256sum) > dist/SHA256SUMS
+
+      # GitHub-hosted, so it needs no secret. Pin it to a commit SHA in the
+      # supply-chain pass (S-07) together with the other actions.
+      - name: Attest the build provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/*
+
+      - name: Upload the checksum manifest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: gh release upload "$TAG" dist/SHA256SUMS --clobber
+
+      - name: Explain how to verify the downloads
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          body=$(gh release view "$TAG" --json body --jq .body)
+          if printf '%s' "$body" | grep -q '^## Verifying downloads'; then
+            exit 0
+          fi
+          {
+            printf '%s\n\n' "$body"
+            cat <<'EOF'
+          ## Verifying downloads
+
+          Every asset is listed in `SHA256SUMS` and has a build provenance
+          attestation. Verify both before running a bundle:
+
+          ```sh
+          sha256sum -c SHA256SUMS
+          gh attestation verify <file> --repo andikurnia/rust-ssm-manager
+          ```
+
+          The Windows and macOS bundles are not code-signed yet, so the
+          checksum and attestation are the integrity check for those files.
+          EOF
+          } > notes.md
+          gh release edit "$TAG" --notes-file notes.md

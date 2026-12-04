@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { ptyKill, ptyResize, ptyWrite, runSignIn, startSession } from "../api";
 import { useT } from "../i18n";
+import FlipText from "./FlipText";
 
 type SessionProps = {
   mode: "session";
@@ -144,9 +145,11 @@ export default function Terminal(props: Props) {
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-base-100/80 text-sm text-base-content/60">
           <span className="loading loading-spinner loading-md" />
           <span>
-            {mode === "session"
-              ? t("terminal.connecting", { target })
-              : t("terminal.startingSignIn")}
+            <FlipText>
+              {mode === "session"
+                ? t("terminal.connecting", { target })
+                : t("terminal.startingSignIn")}
+            </FlipText>
           </span>
         </div>
       )}

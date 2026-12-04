@@ -5,7 +5,8 @@ A desktop app for managing AWS Systems Manager sessions without the CLI.
 It reads your local AWS configuration, tells you which profiles can actually
 authenticate, lists the managed instances each profile can reach, and opens an
 interactive shell on an instance — all from one window. The interface ships in
-English and Japanese, with a graphite dark and a warm paper light skin.
+English, Japanese, and Simplified Chinese, with a graphite dark and a warm
+paper light skin.
 
 ## What it does
 
@@ -53,13 +54,15 @@ again when the command exits. A failure stays on screen until you close it.
 default locations for the AWS CLI and the Session Manager plugin, reports their
 versions, and reads `/etc/os-release` on Linux. Install steps and direct
 downloads target the detected OS, architecture and distribution family
-(Debian vs RPM), and collapse once both tools are present.
+(Debian vs RPM), and collapse once both tools are present. Every download and
+docs link waits for a confirmation that names the exact URL it opens.
 
 **Appearance and language** — the app ships a graphite dark skin and a warm
-paper light skin; the pick is stored and restored. English and Japanese ship
-everywhere, defaulting to the OS locale (read through `sys-locale` on each
-platform) and persisted after a manual switch. Readiness headlines, notes and
-sign-in steps are localized in Rust; raw AWS error text stays English.
+paper light skin; the pick is stored and restored. English, Japanese, and
+Simplified Chinese ship everywhere, defaulting to the OS locale (read through
+`sys-locale` on each platform) and persisted after a manual switch. Readiness
+headlines, notes and sign-in steps are localized in Rust; raw AWS error text
+stays English.
 
 ### What writes to disk
 
@@ -68,7 +71,7 @@ Profile inspection itself is read-only. Three actions change state:
 - **Sign in** runs the AWS CLI command (`aws sso login`, `aws login`, …), which
   writes the same token caches the CLI would.
 - **Log out** deletes the profile's cached SSO or `aws login` tokens — the same
-  effect as `aws sso logout`.
+  effect as `aws sso logout`, behind a confirmation.
 - **Connect** calls `StartSession` and terminates the session on close.
 
 Nothing edits `~/.aws/config` or `~/.aws/credentials`.
@@ -264,8 +267,9 @@ with Tauri's IPC bridge stubbed (`e2e/support/mock-tauri.ts`), so it needs no
 Rust build, no display server, and runs the same on Linux, macOS and Windows.
 It covers the instance table, pagination, search, tag filtering, the login gate,
 profile switching, sign-in, logout, the embedded terminal, the connect-command
-confirmation, the dependency card's distro detection, and theme and language
-persistence. First run needs the browser:
+confirmation, URL-open confirmations, the credential-refusal popup, the
+readiness tooltip, the login window fit, the dependency card's distro
+detection, and theme and language persistence. First run needs the browser:
 
 ```sh
 pnpm exec playwright install chromium
@@ -299,6 +303,17 @@ That produces:
 | Linux x86_64 | `.flatpak` (built from `flatpak/com.andikurnia.ssmmanager.yml`) |
 | Windows x86_64 | `.msi`, NSIS `.exe` |
 | macOS arm64 | `.dmg`, `.app` |
+
+The release also carries `SHA256SUMS` and a build provenance attestation, and
+the draft notes show how to check a download:
+
+```sh
+sha256sum -c SHA256SUMS
+gh attestation verify <file> --repo andikurnia/rust-ssm-manager
+```
+
+Windows and macOS bundles are not code-signed yet, so the checksum and
+attestation are the integrity check for those files.
 
 Prerelease tags (anything with a `-`, e.g. `v0.2.0-rc.1`) are marked as
 prereleases. Review the draft and publish it when the artifacts look right.
@@ -377,8 +392,9 @@ than letting them linger as Active.
   which is what the AWS CLI does.
 - **`sys-locale`** supplies the OS language before the first paint. Both
   frontends use hand-written typed dictionaries (`en.ts` is the key source;
-  `ja.ts` is typed against it), and the Rust readiness messages keep both
-  languages in one table so a missing string is a compile error.
+  `ja.ts` and `zh.ts` are typed against it), and the Rust readiness messages
+  keep all three languages in one table so a missing string is a compile
+  error.
 - The theme switch uses the View Transitions API for its circular reveal, with
   an instant swap when the API is absent or reduced motion is preferred.
 
@@ -402,7 +418,7 @@ src-tauri/src/
     profiles.rs          INI parser, classification, readiness checks, logout
     client.rs            SDK loading, region precedence, error mapping
     deps.rs              AWS CLI / plugin detection, /etc/os-release
-    i18n.rs              readiness prose in English and Japanese
+    i18n.rs              readiness prose in English, Japanese, and Chinese
     instances.rs         DescribeInstanceInformation, search, EC2 tags
     session.rs           StartSession / TerminateSession, plugin discovery
   examples/probe.rs      headless debugging tool

@@ -13,9 +13,10 @@ pub fn open_default_terminal(command: &str) -> Result<(), String> {
     spawn(command)
 }
 
-/// Opens `url` in the system browser — but only the AWS pages this app hands
+/// Opens `url` in the system browser, but only the AWS pages this app hands
 /// out, so a fat-fingered or hostile argument can never steer the opener to a
-/// different scheme or host.
+/// different scheme or host. The platform launcher receives the URL as one
+/// argument, never as shell text.
 pub fn open_url(url: &str) -> Result<(), String> {
     if !is_allowed_url(url) {
         return Err(format!(
@@ -26,6 +27,10 @@ pub fn open_url(url: &str) -> Result<(), String> {
     spawn_browser(url)
 }
 
+/// Longest URL this app has any reason to open; every entry in `ALLOWED` is
+/// far shorter.
+const MAX_URL: usize = 2048;
+
 /// Exact hosts the install links live on; every URL the frontend can ask for
 /// comes from the same table in `LoginPage`.
 fn is_allowed_url(url: &str) -> bool {
@@ -35,12 +40,25 @@ fn is_allowed_url(url: &str) -> bool {
         "s3.amazonaws.com",
     ];
 
+    // Only characters RFC 3986 allows unencoded. Quotes, backslashes, pipes,
+    // carets, and control characters have no business in these links and can
+    // change how a platform opener reads its argument, even without a shell.
+    // `&` stays: it is ordinary query data now that no `cmd` parses the URL.
+    if url.len() > MAX_URL || !url.chars().all(is_plain_url_char) {
+        return false;
+    }
+
     let Some(rest) = url.strip_prefix("https://") else {
         return false;
     };
     let host = rest.split(['/', '?', '#']).next().unwrap_or("");
 
     ALLOWED.contains(&host)
+}
+
+/// RFC 3986's unreserved and reserved characters, plus `%` for escapes.
+fn is_plain_url_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || "-._~:/?#[]@!$&'()*+,;=%".contains(c)
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
@@ -67,12 +85,13 @@ fn spawn_browser(url: &str) -> Result<(), String> {
 fn spawn_browser(url: &str) -> Result<(), String> {
     use std::os::windows::process::CommandExt;
 
-    // No console should flash for a browser hand-off; `start` takes an empty
-    // quoted title before the URL so it is not read as one.
+    // `rundll32` hands the URL to ShellExecute as a single argument. `cmd /C
+    // start` would parse the URL as shell text, so a `&` in a query could
+    // start a second command.
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
-    Command::new("cmd")
-        .args(["/C", "start", "", url])
+    Command::new("rundll32.exe")
+        .args(["url.dll,FileProtocolHandler", url])
         .creation_flags(CREATE_NO_WINDOW)
         .spawn()
         .map_err(|err| format!("could not open a browser: {err}"))?;
@@ -151,7 +170,7 @@ fn spawn(command: &str) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::is_allowed_url;
+    use super::{MAX_URL, is_allowed_url};
 
     #[test]
     fn allows_only_the_aws_install_hosts() {
@@ -174,5 +193,32 @@ mod tests {
         assert!(!is_allowed_url("file:///etc/passwd"));
         assert!(!is_allowed_url("javascript:alert(1)"));
         assert!(!is_allowed_url(""));
+    }
+
+    #[test]
+    fn refuses_urls_that_are_not_a_plain_https_argument() {
+        assert!(!is_allowed_url("https://docs.aws.amazon.com/a b"));
+        assert!(!is_allowed_url("https://docs.aws.amazon.com/\n"));
+        assert!(!is_allowed_url(
+            "https://docs.aws.amazon.com\\@evil.example/"
+        ));
+        assert!(!is_allowed_url("https://docs.aws.amazon.com/a\"b"));
+        assert!(!is_allowed_url("https://docs.aws.amazon.com/a|b"));
+        assert!(!is_allowed_url("https://docs.aws.amazon.com/a^b"));
+        assert!(!is_allowed_url("https://docs.aws.amazon.com/a`b"));
+
+        let long = format!("https://docs.aws.amazon.com/{}", "a".repeat(MAX_URL));
+        assert!(!is_allowed_url(&long));
+    }
+
+    #[test]
+    fn keeps_url_data_safe_to_hand_over_without_a_shell() {
+        // The Windows launcher no longer goes through `cmd`, so an ampersand
+        // is a query separator rather than a second command. The host check
+        // still decides whether the link is ours.
+        assert!(is_allowed_url("https://docs.aws.amazon.com/x?y=1&z=2"));
+        assert!(is_allowed_url(
+            "https://s3.amazonaws.com/session-manager-plugin/downloads/mac/1.2.0.0/SessionManagerPlugin.zip"
+        ));
     }
 }

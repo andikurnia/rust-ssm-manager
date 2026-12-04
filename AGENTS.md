@@ -15,7 +15,7 @@ hairline rules, one amber signal color; direction documented in
 |---|---|
 | App frontend | React 19 + TypeScript, Tailwind 4 / daisyUI 5, xterm.js |
 | App backend | Rust (`src-tauri/`), AWS SDK, PTY sessions |
-| i18n | English + Japanese, typed locale dictionaries (app and landing) |
+| i18n | English, Japanese, Simplified Chinese — typed locale dictionaries (app and landing) |
 | Landing page | React 18 + Remotion + three.js in `landing/`, builds into committed `docs/` (GitHub Pages) |
 | Packaging | deb / rpm / AppImage / Flatpak today; Snap Store planned (§7) |
 
@@ -134,12 +134,13 @@ why the Snap Store plan (§7) chooses classic confinement.
 ### i18n
 
 - `src/locales/en.ts` is the source of truth; `MsgKey` is derived from it.
-  `ja.ts` is typed `Record<MsgKey, string>` — a missing translation fails the
-  build. Same pattern in `landing/src/locales/`.
+  `ja.ts` and `zh.ts` are typed `Record<MsgKey, string>` — a missing
+  translation fails the build. Same pattern in `landing/src/locales/`.
 - Interpolation is `{{name}}`. Variables that must render as React nodes use
   `MARK` (a NUL character) plus `withNodes` (see `src/i18n.tsx`).
-- Rust-side prose (readiness notes) is translated in `aws/i18n.rs` and the
-  frontend localizes embedded UTC timestamps with `localizeNotes`.
+- Rust-side prose (readiness notes) is translated in `aws/i18n.rs` — one
+  `Message` struct carries en/ja/zh together — and the frontend localizes
+  embedded UTC timestamps with `localizeNotes`.
 
 ## 4. Conventions
 
@@ -334,15 +335,15 @@ claim verifiable against the repo.**
 ### Shipped this session: Display switch on the login page
 
 - The Display pair is now `src/components/ThemeSwitch.tsx`, rendered by both
-  the app rail and the login rail, so the skin is settable before the first
+  the app rail and the login page, so the skin is settable before the first
   session. `ThemeName`, `THEME_KEY`, and `storedTheme()` moved to
   `src/theme.ts`; `chooseTheme` in `App.tsx` anchors the reveal transition for
   either location, and the login page receives `theme`/`onTheme` as props.
-- Both rails now put Display and Language in one compact line each at the
-  foot of the rail: `ThemeSwitch` is label + state word + daisyUI `toggle`
-  (`role="switch"`), `LanguageSwitch` is label + `select` (EN / 日本語). The
-  old two-button pill rows are gone, and the login rail pins the pair with
-  `mt-auto` above the credentials footnote.
+- Both surfaces put Display and Language in one compact line each: on the
+  app rail at its foot, on the login page in the footer band beside the
+  credentials footnote. `ThemeSwitch` is label + state word + daisyUI `toggle`
+  (`role="switch"`), `LanguageSwitch` is label + `select` (EN / 日本語 /
+  简体中文). The old two-button pill rows are gone.
 - The skin reveal runs at `--motion-theme: 900ms` instead of a hard-coded
   0.5s, so the wipe reads as a deliberate transition.
 - e2e updated to the new controls: the login page switches to light, persists
@@ -454,6 +455,202 @@ claim verifiable against the repo.**
 - `docs/` rebuilt (landing `tsc --noEmit && vite build`) in the same change;
   `pnpm typecheck` green; the design check's only FAIL is the gitignored
   `playwright-report`, outside this request.
+
+### Current session: security review and hardening checklist
+
+- `SECURITY.md` added: a static review at `b2f127c` with the trust model, what
+  is already sound, 20 findings (`S-01`–`S-20`) with file:line evidence, and
+  P0–P3 checklists with acceptance criteria and verification commands. No
+  application code changed in this session; no finding was exercised against
+  a live AWS account.
+- The P0 set is S-01 (no CSP; `tauri.conf.json:23`), S-02 (Windows
+  `cmd /C start` URL hand-off accepts cmd metacharacters in path/query), S-03
+  (`workflow_dispatch` tag interpolated into `run:` at
+  `release.yml:47`), and S-04 (unsigned, unhashed release artifacts).
+- P1: S-05 (validate `profile`/`region`/`target` in Rust; `region` reaches
+  `https://ssm.{region}.amazonaws.com`), S-06 (session token on plugin argv,
+  accepted), S-07 (floating action tags, no dependency audit), S-08 (Flatpak
+  runs unpinned `sh.rustup.rs`), S-09 (whole `s3.amazonaws.com` allowlisted),
+  S-10 (credential file mode unchecked), S-11 (`core:default` broader than
+  needed).
+- Verification for any follow-up implementation is the existing gate in §5;
+  S-01 and S-11 also need a real `pnpm tauri dev` pass because the chromium
+  e2e mock does not exercise the webview CSP or capabilities.
+
+### Shipped this session: P0 security hardening
+
+- **S-01 CSP**: `src-tauri/tauri.conf.json` now carries the production `csp`
+  and a `devCsp` (Vite inline script + HMR websocket), with
+  `app.withGlobalTauri: false`. `freezePrototype` is deliberately off: a debug
+  build with it on rendered a blank window under WebKitGTK, and the login page
+  came back with it off under the same CSP. Release builds have no devtools
+  because `tauri` in `Cargo.toml` does not enable the `devtools` feature.
+- **S-02 Windows URL hand-off**: `launch.rs` uses
+  `rundll32.exe url.dll,FileProtocolHandler`, so the URL never passes through
+  `cmd`. `is_allowed_url` now accepts only RFC 3986 characters and caps the
+  length; new unit tests cover quotes, pipes, carets, backticks, whitespace,
+  newlines, backslashes, and over-long URLs.
+- **S-03 CI injection**: `release.yml` passes the dispatch tag, ref, step
+  outputs, and matrix args through `env`; no `${{ }}` remains in any `run:`
+  block in either workflow.
+- **S-04 verifiable releases**: a `checksums` job downloads the draft assets,
+  writes `SHA256SUMS`, attests them with `actions/attest-build-provenance@v2`,
+  uploads the manifest, and appends a "Verifying downloads" section to the
+  release notes. README and `SECURITY.md` document the commands.
+- Verification: `pnpm typecheck`, 66 Rust tests, 23 e2e, `cargo fmt --check`,
+  clippy `-D warnings`, `pnpm tauri build --debug --no-bundle`, and a real
+  WebKitGTK run under Xvfb with both the production CSP and `pnpm tauri dev`.
+  The CSP-on and CSP-off screenshots are byte-identical. Not verified on
+  Windows hardware, in a live release run, or (for sign-in, terminal, theme,
+  clipboard) on a real desktop under the CSP. Commit is pending.
+
+### Shipped this session: per-character language flip
+
+- `src/i18n.tsx` exposes `swapKey`, bumped only when `setLang` receives a
+  different language; selecting the active language is a no-op. `document.lang`
+  and the localStorage choice stay in the layout effect.
+- `src/components/FlipText.tsx` renders plain children until the first swap,
+  then splits translated strings into per-character spans. Each instance
+  remembers the `swapKey` it mounted with, so text that appears after the swap
+  (data rows, overlays) stays still, and only text already on screen replays.
+  Whitespace stays a text node, Latin words stay whole inside an inline-block,
+  and CJK glyphs get `<wbr>` break opportunities with a small kinsoku guard.
+- `src/styles.css` adds `flip-in` over the new `--motion-flip: 420ms` token
+  (opacity 0 → 1, `perspective(420px) rotateX(-92deg)` → 0, origin at the
+  baseline) with a 12ms stagger capped at 30 steps; `backwards` fill returns
+  the spans to their flat style when the wave ends. The reduce path sets
+  `animation: none`, since the start frame is invisible.
+- Every translated JSX string is wrapped: 44 sites in `App.tsx`, 29 in
+  `LoginPage.tsx`, plus `Chrome`, `LanguageSwitch`, `ThemeSwitch`, and
+  `Terminal`. Text derived elsewhere is wrapped where it renders: `Field`
+  labels, check headlines, notes and sign-in steps, dependency rows, and the
+  status fallback. Region `<option>` labels stay plain (an option cannot hold
+  spans), as do `title`/`aria-label`/`placeholder` attributes.
+- e2e: the workspace language test asserts `.flip-text` appears, `.flip-char`
+  reports `animation-name: flip-in`, and the first three command-bar
+  characters step 12ms apart; the login test asserts the same on the
+  login header and plane. A temporary probe captured mid-wave frames (deleted
+  after the run).
+- Verified: `pnpm typecheck`, 24 e2e. Rust untouched.
+
+### Shipped this session: Simplified Chinese
+
+- `src/locales/zh.ts` and `landing/src/locales/zh.ts` complete the third
+  language, typed `Record<MsgKey, string>` like `ja.ts` (a key added to `en`
+  without a zh translation fails the build). The app's `LanguageSwitch` select
+  gained the 简体中文 option and the landing header already had its button;
+  `normalizeLang` maps every `zh*` tag to `zh`, and the landing's `detect()`
+  resolves `zh*` browser languages the same way.
+- `src-tauri/src/aws/i18n.rs` now carries all three languages in one
+  `Message` struct (`Lang::Zh`, `from_tag` matches a `zh` prefix). Its tests
+  assert no language side is left as the English text and that placeholders
+  match across all three; the frontend already passed `lang` through
+  `checkProfile`.
+- Landing en/ja meta and hero copy now name all three languages; README
+  language claims (intro, appearance paragraph, dictionary notes, module
+  list) updated. `docs/` rebuilt in the same change.
+- e2e: the workspace language test now goes ja → zh (heading `托管实例`,
+  `lang="zh"`, combobox relabelled `语言`) → en.
+- Verified: `pnpm typecheck`, 66 Rust tests, 24 e2e, `cargo fmt --check`,
+  clippy `-D warnings`, landing `tsc --noEmit && vite build`.
+
+### Shipped this session: language-swap cascade tempo
+
+- Every text used to start its flip at the same instant — one flat burst.
+  `LangProvider` now stamps `--flip-lane` on each `.flip-text` wrapper in
+  document order after every swap (layout effect, before the first frame
+  paints), so the wave sweeps rail → toolbar → table instead of lighting up
+  everywhere at once. The step is `min(24ms, 600ms / texts)`: a crowded page
+  tightens its tempo so the whole sweep still lands inside 600ms.
+- `FlipText` delays became `calc(var(--flip-lane) * var(--flip-lane-step) +
+  own step)`; the in-string wave (12ms/char, 30-step cap) is unchanged. The
+  new `--flip-lane-step` token sits next to `--motion-flip` and reads 0ms
+  until stamped, so a missed stamp degrades to the old flat burst. Only the
+  app flips — the landing has no `FlipText`.
+- e2e: the workspace language test now checks the 12ms step as a difference
+  (not absolute values, which the lane offsets shift), asserts the command
+  bar starts past zero (the rail precedes it), and compares `--flip-lane`
+  between rail and bar to pin the cascade order.
+- Verified: `pnpm test` (typecheck, 66 Rust tests, 24 e2e).
+
+### Shipped this session: login page redesign — no rail, dominant Sign in, footer
+
+- The login page's 21rem rail is gone. `.login-shell` is now a flex column:
+  `login-plane` (one 34rem centered column: brand → profile picker →
+  identity and verdict beside its commit row → dependency card) and
+  `login-footer` (credentials footnote left, Display + Language right). The
+  intermediate header band was dropped again in the follow-up below — the
+  brand heads the column. The footer sits on `base-200` with a hairline edge
+  — the frame the rail used to give.
+- Sign in is the page's dominant control: `btn-lg` primary, in
+  `.login-actions` beside the smaller Refresh — the only `btn-lg` in the
+  app, documented in the design system's button section. The profile section
+  now renders only when `profiles !== null` (the rail used to show a loading
+  menu beside the plane's spinner).
+- `.login-rail` CSS is deleted (structure, entrance animation, the 860px
+  rules); the footer takes `view-in` at 160ms around the plane's 100ms.
+- e2e: login selectors moved (`.login-brand .flip-text`), and the theme,
+  language, and footnote tests now exercise the footer. The geometry
+  assertion was reworked in the follow-up below (side-by-side row).
+- Verified: `pnpm test` (typecheck, 66 Rust tests, 24 e2e), the design check
+  script (no FAILs inside this request's files), and full-page screenshots
+  at 1280 and 375.
+
+### Shipped this session: login fit, confirmations, readiness tooltip
+
+- The header band is gone: the brand heads the centered column, and
+  `.login-shell` is `height: 100vh` with `.login-plane` at `flex: 1;
+  min-height: 0; overflow-y: auto` — the settled page fits the default
+  1040×700 window without scrolling (locked by an e2e fit test) and
+  `login-footer` stays pinned to the bottom; the plane scrolls internally
+  only when content truly outgrows the window (an auto-opened install
+  drawer).
+- The verdict and its actions share one row: identity inlines to a single
+  line (picker, name, badge, account), `.login-status` sits left and
+  `.login-actions` (Refresh + `btn-lg` Sign in) sits right. Notes and
+  sign-in steps moved into a hover/focus popover on `.login-status`
+  (`bg-base-200`, hairline, `--shadow-lg`, new `info` icon in `Chrome.tsx`);
+  `aria-describedby` keeps the content announced while the panel is closed,
+  and the text sits at `base-content/80` (9.54:1, APCA Lc 66 — measured via
+  the design check's `--pair`; `/70` measured Lc 55 and was rejected).
+- Every action that leaves the app now asks first, on the connect dialog's
+  pattern: `useOverlayExit` moved from `App.tsx` to `Chrome.tsx` and is
+  shared by three dialogs — connect, **log out** (rail button → confirm →
+  `logout_profile`), and **open in browser** (Download and Install-guide
+  links → confirm naming the exact URL). New copy `dialog.openExternal*` /
+  `dialog.logout*` in en, ja, zh.
+- e2e: the download test waits for the dependency scan and opens the
+  collapsed drawer deliberately (the drawer auto-collapses once both tools
+  are present — the old visibility-only assert raced that); the fit test
+  runs at 1040×700 with reduced motion after a settle wait (entrance delays
+  and the drawer's 150ms hold are transients, not the settled page); the
+  geometry assert pins status and actions to one row; the tooltip hover and
+  both new dialogs are covered.
+- Verified: `pnpm test` (typecheck, 66 Rust tests, 25 e2e), the design
+  check (no FAILs inside this request's files; the two remaining FAILs are
+  the generated `playwright-report` and the system preview's stale hashed
+  CSS link), and screenshots at 1040×700 and 375.
+
+### Shipped this session: credential-refusal popup before re-login
+
+- Every token-requiring request that fails `isAuthError` routes through
+  `noteAuthFailure`: instance list/search/pagination, region discovery (its
+  catch used to swallow everything; policy refusals still fall back to the
+  bundled list), connect resolution and hand-off, and the session/sign-in
+  PTYs via Terminal's `onAuthError`.
+- Over the workspace a failure shows an instruction popup (`dialog.cred*` in
+  en/ja/zh: title, lead, one `Go to login` button) instead of redirecting by
+  itself: `credentialNotice` holds the message, the workspace stays visible
+  behind the backdrop, and only the button converts it to `authFailed` (after
+  the 150ms exit) so the gate lands on the login page with the raw refusal
+  in its alert. On the login page the failure keeps the old direct path —
+  the alert there already reports it.
+- The notice clears wherever `authFailed` does (Refresh, profile switch,
+  sign-in finished), so a stale popup can never reopen after recovery.
+- e2e: the mock gained `scenario.authError` (instance requests throw it); the
+  new test asserts the popup appears without leaving the workspace, then that
+  `Go to login` lands on the login page with the `ExpiredToken` alert.
+- Verified: `pnpm test` (typecheck, 66 Rust tests, 26 e2e).
 
 ### Next stage: Snap Store release (researched, ready to implement)
 

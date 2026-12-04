@@ -31,7 +31,9 @@ import {
   formatTimestamp,
   localizeNotes,
   useDisclosure,
+  useOverlayExit,
 } from "./components/Chrome";
+import FlipText from "./components/FlipText";
 import LanguageSwitch from "./components/LanguageSwitch";
 import LoginPage from "./components/LoginPage";
 import ThemeSwitch from "./components/ThemeSwitch";
@@ -84,21 +86,6 @@ const TIMEZONE =
 /** setTimeout accepts at most a 32-bit delay; tokens can outlive it. */
 const MAX_TIMEOUT_MS = 2_147_483_647;
 
-/** Overlay exit: the is-closing class lands first, the state clears after
- *  the same 150ms hold useDisclosure gives a disclosure. */
-function useOverlayExit() {
-  const [closing, setClosing] = useState(false);
-  const dismiss = (onDone: () => void) => {
-    if (closing) return;
-    setClosing(true);
-    window.setTimeout(() => {
-      setClosing(false);
-      onDone();
-    }, 150);
-  };
-  return [closing, dismiss] as const;
-}
-
 export default function App() {
   const { t, lang } = useI18n();
   const [env, setEnv] = useState<AwsEnv | null>(null);
@@ -139,7 +126,16 @@ export default function App() {
   const [connectBusy, setConnectBusy] = useState(false);
   const [connectError, setConnectError] = useState<string | null>(null);
   const [connectClosing, dismissConnect] = useOverlayExit();
+  /** Log out deletes cached tokens: the rail button only opens this. */
+  const [pendingLogout, setPendingLogout] = useState(false);
+  const [logoutClosing, dismissLogout] = useOverlayExit();
   const [logoutBusy, setLogoutBusy] = useState(false);
+  /** A token-requiring call refused the credentials: the workspace holds
+   *  behind this instruction; its button is what closes the gate. */
+  const [credentialNotice, setCredentialNotice] = useState<string | null>(
+    null,
+  );
+  const [noticeClosing, dismissNotice] = useOverlayExit();
   /** Bumped to make the readiness check run again without changing profile. */
   const [checkNonce, setCheckNonce] = useState(0);
   /** Which console skin is applied; mirrored to <html data-theme> below. */
@@ -162,6 +158,7 @@ export default function App() {
     setBusy(true);
     setError(null);
     setAuthFailed(null);
+    setCredentialNotice(null);
     try {
       const [nextEnv, nextProfiles] = await Promise.all([
         getAwsEnv(),
@@ -219,25 +216,41 @@ export default function App() {
 
   /**
    * Routes a failed call that means "the credentials stopped working" to the
-   * login page. The SDK's refusal outranks the cache: `check()` can only see
-   * that a refresh token exists, not that AWS will still accept it, so a
-   * profile can claim `ready` while every call fails — only the failed call
-   * proves the session is gone.
+   * re-login instruction. The SDK's refusal outranks the cache: `check()` can
+   * only see that a refresh token exists, not that AWS will still accept it,
+   * so a profile can claim `ready` while every call fails — only the failed
+   * call proves the session is gone. Over the workspace the popup holds the
+   * instruction and its button sets `authFailed`; on the login page the
+   * alert already reports it, so the refusal lands there directly.
    */
   const noteAuthFailure = useCallback(
     (cause: unknown) => {
       const message = String(cause);
       if (!isAuthError(message)) return;
-      setAuthFailed(message);
+      if (profile && check && check.ready && !authFailed) {
+        setCredentialNotice(message);
+      } else {
+        setAuthFailed(message);
+      }
       recheck();
     },
-    [recheck],
+    [recheck, profile, check, authFailed],
   );
+
+  /** The refusal popup's only action: close it, then hand the gate the
+   *  message so the login page reports what happened. */
+  const goToLogin = () => {
+    dismissNotice(() => {
+      setCredentialNotice(null);
+      setAuthFailed(credentialNotice);
+    });
+  };
 
   /** Closing the sign-in pane: a sign-in attempt has to forget the failure
    *  that sent the user here, or a successful one could never open the gate. */
   const finishSignIn = useCallback(() => {
     setAuthFailed(null);
+    setCredentialNotice(null);
     setReloadNonce((nonce) => nonce + 1);
     recheck();
   }, [recheck]);
@@ -251,6 +264,7 @@ export default function App() {
     setPendingConnect(null);
     setConnectError(null);
     setAuthFailed(null);
+    setCredentialNotice(null);
     setQuery("");
     setActiveQuery("");
   }, [selected]);
@@ -291,8 +305,14 @@ export default function App() {
       .then((found) => {
         if (!cancelled) setAccountRegions(found.length > 0 ? found : null);
       })
-      .catch(() => {
-        if (!cancelled) setAccountRegions(null);
+      .catch((cause) => {
+        if (!cancelled) {
+          setAccountRegions(null);
+          // A refusal usually means a missing policy, and the bundled list
+          // stands; a credential error is the session dying and must surface
+          // like every other token request.
+          noteAuthFailure(cause);
+        }
       });
 
     return () => {
@@ -549,13 +569,15 @@ export default function App() {
                   SSM Manager
                 </h1>
                 <p className="text-xs leading-tight text-base-content/80">
-                  {t("brand.tagline")}
+                  <FlipText>{t("brand.tagline")}</FlipText>
                 </p>
               </div>
             </div>
 
             <div className="flex flex-col gap-2">
-              <span className="micro">{t("rail.profile")}</span>
+              <span className="micro">
+                <FlipText>{t("rail.profile")}</FlipText>
+              </span>
               <div className="flex flex-wrap items-center gap-2">
                 <ProfileMenu
                   profiles={profiles}
@@ -563,7 +585,9 @@ export default function App() {
                   onSelect={setSelected}
                 />
                 <span className="badge badge-ghost badge-xs">
-                  {t("rail.profileCount", { n: profiles?.length ?? 0 })}
+                  <FlipText>
+                    {t("rail.profileCount", { n: profiles?.length ?? 0 })}
+                  </FlipText>
                 </span>
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
@@ -571,7 +595,7 @@ export default function App() {
                   {profile.name}
                 </span>
                 <span className="badge badge-outline badge-xs">
-                  {t(`kind.${profile.kind}`)}
+                  <FlipText>{t(`kind.${profile.kind}`)}</FlipText>
                 </span>
               </div>
               {profile.account_id && (
@@ -582,7 +606,9 @@ export default function App() {
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <span className="micro">{t("rail.session")}</span>
+              <span className="micro">
+                <FlipText>{t("rail.session")}</FlipText>
+              </span>
               <span className="flex items-start gap-2 text-xs text-base-content/80">
                 <span
                   className={`mt-1 inline-block size-2 shrink-0 rounded-full ${
@@ -590,13 +616,17 @@ export default function App() {
                   }`}
                   aria-hidden="true"
                 />
-                <span>{check.headline}</span>
+                <span>
+                  <FlipText>{check.headline}</FlipText>
+                </span>
               </span>
               {check.token_expires_at && (
                 <span className="text-xs text-base-content/75">
-                  {t("rail.validUntil", {
-                    ts: formatTimestamp(check.token_expires_at, lang),
-                  })}
+                  <FlipText>
+                    {t("rail.validUntil", {
+                      ts: formatTimestamp(check.token_expires_at, lang),
+                    })}
+                  </FlipText>
                 </span>
               )}
             </div>
@@ -614,13 +644,15 @@ export default function App() {
                   details.toggle();
                 }}
               >
-                {t("rail.details")}
+                <FlipText>{t("rail.details")}</FlipText>
               </summary>
               <div className="collapse-content px-3 pb-2">
                 {check.notes.length > 0 && (
                   <ul className="mb-2 ml-4 list-disc space-y-0.5 text-xs">
                     {check.notes.map((note) => (
-                      <li key={note}>{localizeNotes(note, lang)}</li>
+                      <li key={note}>
+                        <FlipText>{localizeNotes(note, lang)}</FlipText>
+                      </li>
                     ))}
                   </ul>
                 )}
@@ -670,7 +702,7 @@ export default function App() {
                 </dl>
 
                 <div className="divider my-1 text-xs">
-                  {t("rail.definedIn")}
+                  <FlipText>{t("rail.definedIn")}</FlipText>
                 </div>
                 <ul className="space-y-0.5 text-xs text-base-content/70">
                   <li>
@@ -697,14 +729,14 @@ export default function App() {
                 ) : (
                   <>
                     <Icon name="refresh" className="size-3.5" />
-                    {t("action.refresh")}
+                    <FlipText>{t("action.refresh")}</FlipText>
                   </>
                 )}
               </button>
               <button
                 type="button"
                 className="btn btn-sm"
-                onClick={() => void logout()}
+                onClick={() => setPendingLogout(true)}
                 disabled={logoutBusy || !canLogout}
                 title={
                   canLogout
@@ -717,7 +749,7 @@ export default function App() {
                 ) : (
                   <>
                     <Icon name="logout" className="size-3.5" />
-                    {t("action.logout")}
+                    <FlipText>{t("action.logout")}</FlipText>
                   </>
                 )}
               </button>
@@ -735,20 +767,22 @@ export default function App() {
             <div className="command-bar">
               <div className="flex min-w-0 items-baseline gap-2">
                 <h2 className="truncate text-base font-semibold">
-                  {t("bar.title")}
+                  <FlipText>{t("bar.title")}</FlipText>
                 </h2>
                 {items && items.length > 0 && (
                   <span className="text-xs text-base-content/60">
-                    {activeQuery
-                      ? t(
-                          items.length === 1
-                            ? "list.matchOne"
-                            : "list.matchMany",
-                          { n: items.length },
-                        )
-                      : hasMore
-                        ? t("list.loadedMore", { n: items.length })
-                        : `${items.length}`}
+                    <FlipText>
+                      {activeQuery
+                        ? t(
+                            items.length === 1
+                              ? "list.matchOne"
+                              : "list.matchMany",
+                            { n: items.length },
+                          )
+                        : hasMore
+                          ? t("list.loadedMore", { n: items.length })
+                          : `${items.length}`}
+                    </FlipText>
                   </span>
                 )}
               </div>
@@ -785,7 +819,7 @@ export default function App() {
                     ) : (
                       <>
                         <Icon name="search" className="size-3" />
-                        {t("search.submit")}
+                        <FlipText>{t("search.submit")}</FlipText>
                       </>
                     )}
                   </button>
@@ -796,7 +830,7 @@ export default function App() {
                     title={t("search.resetTitle")}
                   >
                     <Icon name="close" className="size-3" />
-                    {t("search.reset")}
+                    <FlipText>{t("search.reset")}</FlipText>
                   </button>
                 </div>
 
@@ -828,7 +862,7 @@ export default function App() {
                   ) : (
                     <>
                       <Icon name="refresh" className="size-3.5" />
-                      {t("action.refresh")}
+                      <FlipText>{t("action.refresh")}</FlipText>
                     </>
                   )}
                 </button>
@@ -864,22 +898,26 @@ export default function App() {
                       <div className="flex flex-col items-center justify-center gap-2 py-8 text-sm text-base-content/60">
                         <span className="loading loading-spinner loading-md" />
                         <span>
-                          {activeQuery
-                            ? t("list.searching", { q: activeQuery })
-                            : t("list.listingIn", { region })}
+                          <FlipText>
+                            {activeQuery
+                              ? t("list.searching", { q: activeQuery })
+                              : t("list.listingIn", { region })}
+                          </FlipText>
                         </span>
                       </div>
                     )}
 
                     {!instancesBusy && !activeQuery && items?.length === 0 && (
                       <p className="text-sm text-base-content/60">
-                        {t("list.emptyRegion", { region })}
+                        <FlipText>{t("list.emptyRegion", { region })}</FlipText>
                       </p>
                     )}
 
                     {!instancesBusy && activeQuery && items?.length === 0 && (
                       <p className="text-sm text-base-content/60">
-                        {t("list.emptyMatch", { q: activeQuery })}
+                        <FlipText>
+                          {t("list.emptyMatch", { q: activeQuery })}
+                        </FlipText>
                       </p>
                     )}
 
@@ -892,12 +930,14 @@ export default function App() {
                                 className="font-medium"
                                 title={t("table.nameTitle")}
                               >
-                                {t("table.name")}
+                                <FlipText>{t("table.name")}</FlipText>
                               </th>
                               <th className="font-medium">
-                                {t("table.instance")}
+                                <FlipText>{t("table.instance")}</FlipText>
                               </th>
-                              <th className="font-medium">{t("table.ip")}</th>
+                              <th className="font-medium">
+                                <FlipText>{t("table.ip")}</FlipText>
+                              </th>
                               <th className="sticky right-0 z-30 bg-base-200" />
                             </tr>
                           </thead>
@@ -943,7 +983,7 @@ export default function App() {
                                     >
                                       <Icon name="lock" className="size-3" />
                                       <span className="sr-only">
-                                        {t("ip.private")}
+                                        <FlipText>{t("ip.private")}</FlipText>
                                       </span>
                                     </span>
                                     <div className="flex items-center gap-1">
@@ -963,7 +1003,7 @@ export default function App() {
                                     >
                                       <Icon name="globe" className="size-3" />
                                       <span className="sr-only">
-                                        {t("ip.public")}
+                                        <FlipText>{t("ip.public")}</FlipText>
                                       </span>
                                     </span>
                                     <div className="flex items-center gap-1">
@@ -1009,7 +1049,7 @@ export default function App() {
                                       }
                                     >
                                       <Icon name="terminal" className="size-3" />
-                                      {t("row.connect")}
+                                      <FlipText>{t("row.connect")}</FlipText>
                                     </button>
                                     <button
                                       type="button"
@@ -1033,7 +1073,7 @@ export default function App() {
                                         name="externalLink"
                                         className="size-3"
                                       />
-                                      {t("row.terminal")}
+                                      <FlipText>{t("row.terminal")}</FlipText>
                                     </button>
                                   </div>
                                 </td>
@@ -1067,7 +1107,9 @@ export default function App() {
                           ) : (
                             <>
                               <Icon name="chevronDown" className="size-3.5" />
-                              {t("list.loadMore", { n: PAGE_SIZE })}
+                              <FlipText>
+                                {t("list.loadMore", { n: PAGE_SIZE })}
+                              </FlipText>
                             </>
                           )}
                         </button>
@@ -1076,12 +1118,14 @@ export default function App() {
 
                     {items && items.length > 0 && (
                       <p className="text-xs text-base-content/80">
-                        {t("list.footnote")}{" "}
-                        {withNodes(t("list.footnoteTz", { tz: MARK }), [
-                          <span key="tz" className="font-mono">
-                            {TIMEZONE}
-                          </span>,
-                        ])}
+                        <FlipText>{t("list.footnote")}</FlipText>{" "}
+                        <FlipText>
+                          {withNodes(t("list.footnoteTz", { tz: MARK }), [
+                            <span key="tz" className="font-mono">
+                              {TIMEZONE}
+                            </span>,
+                          ])}
+                        </FlipText>
                       </p>
                     )}
                 </>
@@ -1116,16 +1160,16 @@ export default function App() {
                 }
               >
                 <h3 className="text-base font-semibold">
-                  {t("dialog.connectTitle")}
+                  <FlipText>{t("dialog.connectTitle")}</FlipText>
                 </h3>
                 <p className="mt-2 text-sm text-base-content/70">
-                  {t("dialog.connectLead")}
+                  <FlipText>{t("dialog.connectLead")}</FlipText>
                 </p>
                 <pre className="mt-2 overflow-x-auto rounded-box bg-base-200 p-3 text-left font-mono text-sm">
                   {pendingConnect.command}
                 </pre>
                 <p className="mt-2 text-xs text-base-content/60">
-                  {t("dialog.connectOutside")}
+                  <FlipText>{t("dialog.connectOutside")}</FlipText>
                 </p>
 
                 {connectError && (
@@ -1146,7 +1190,7 @@ export default function App() {
                     }
                     disabled={connectBusy || connectClosing}
                   >
-                    {t("action.cancel")}
+                    <FlipText>{t("action.cancel")}</FlipText>
                   </button>
                   <button
                     type="button"
@@ -1159,7 +1203,107 @@ export default function App() {
                     ) : (
                       <Icon name="externalLink" className="size-4" />
                     )}
-                    {t("dialog.openTerminal")}
+                    <FlipText>{t("dialog.openTerminal")}</FlipText>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Log out deletes the profile's cached tokens: confirm before
+              the cache is touched. */}
+          {pendingLogout && selected && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+              <div
+                className={
+                  "dialog-backdrop absolute inset-0 bg-black/50" +
+                  (logoutClosing ? " is-closing" : "")
+                }
+                aria-hidden="true"
+                onClick={() => {
+                  if (!logoutBusy)
+                    dismissLogout(() => setPendingLogout(false));
+                }}
+              />
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-label={t("dialog.logoutAria")}
+                className={
+                  "relative w-full max-w-md rounded-box border border-base-300/60 bg-base-100 p-5 shadow-xl" +
+                  (logoutClosing ? " is-closing" : "")
+                }
+              >
+                <h3 className="text-base font-semibold">
+                  <FlipText>
+                    {t("dialog.logoutTitle", { name: selected })}
+                  </FlipText>
+                </h3>
+                <p className="mt-2 text-sm text-base-content/70">
+                  <FlipText>{t("dialog.logoutLead")}</FlipText>
+                </p>
+                <div className="mt-4 flex justify-end gap-2">
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => dismissLogout(() => setPendingLogout(false))}
+                    disabled={logoutBusy || logoutClosing}
+                  >
+                    <FlipText>{t("action.cancel")}</FlipText>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => {
+                      dismissLogout(() => setPendingLogout(false));
+                      void logout();
+                    }}
+                    disabled={logoutBusy || logoutClosing}
+                  >
+                    <Icon name="logout" className="size-4" />
+                    <FlipText>{t("action.logout")}</FlipText>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* A token-requiring call refused the credentials: the workspace
+              stays up behind the instruction, and the button is what closes
+              the gate. */}
+          {credentialNotice && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+              <div
+                className={
+                  "dialog-backdrop absolute inset-0 bg-black/50" +
+                  (noticeClosing ? " is-closing" : "")
+                }
+                aria-hidden="true"
+              />
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-label={t("dialog.credTitle")}
+                className={
+                  "relative w-full max-w-md rounded-box border border-base-300/60 bg-base-100 p-5 shadow-xl" +
+                  (noticeClosing ? " is-closing" : "")
+                }
+              >
+                <h3 className="text-base font-semibold">
+                  <FlipText>{t("dialog.credTitle")}</FlipText>
+                </h3>
+                <p className="mt-2 text-sm text-base-content/70">
+                  <FlipText>{t("dialog.credLead")}</FlipText>
+                </p>
+                <div className="mt-4 flex justify-end">
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={goToLogin}
+                    disabled={noticeClosing}
+                  >
+                    <Icon name="logout" className="size-4" />
+                    <FlipText>{t("dialog.credAction")}</FlipText>
                   </button>
                 </div>
               </div>
@@ -1204,7 +1348,7 @@ export default function App() {
               {session.tags.length > 0 && (
                 <div className="mt-1 flex flex-wrap items-center gap-1">
                   <span className="mr-1 text-xs text-base-content/60">
-                    {t("tags.label")}
+                    <FlipText>{t("tags.label")}</FlipText>
                   </span>
                   {session.tags.map((tag) =>
                     isNameTag(tag) && tag.value ? (
@@ -1212,7 +1356,9 @@ export default function App() {
                         key={tag.key}
                         className="badge badge-outline badge-xs whitespace-nowrap font-mono font-semibold"
                       >
-                        {t("session.instanceName", { value: tag.value })}
+                        <FlipText>
+                          {t("session.instanceName", { value: tag.value })}
+                        </FlipText>
                       </span>
                     ) : isNameTag(tag) ? null : (
                       <span
@@ -1232,7 +1378,7 @@ export default function App() {
               onClick={() => dismissSession(() => setSession(null))}
             >
               <Icon name="close" className="size-3.5" />
-              {t("action.close")}
+              <FlipText>{t("action.close")}</FlipText>
             </button>
           </div>
           <div className="min-h-0 flex-1 p-2">
@@ -1261,10 +1407,10 @@ export default function App() {
           <div className="navbar border-b border-base-300/60 bg-base-200 px-4">
             <div className="flex-1">
               <h2 className="text-sm font-semibold">
-                {t("signin.title", { name: signIn })}
+                <FlipText>{t("signin.title", { name: signIn })}</FlipText>
               </h2>
               <p className="text-xs text-base-content/60">
-                {t("signin.lead")}
+                <FlipText>{t("signin.lead")}</FlipText>
               </p>
             </div>
             <button
@@ -1278,7 +1424,7 @@ export default function App() {
               }
             >
               <Icon name="close" className="size-3.5" />
-              {t("action.done")}
+              <FlipText>{t("action.done")}</FlipText>
             </button>
           </div>
           <div className="min-h-0 flex-1 p-2">
@@ -1396,7 +1542,7 @@ function TagList({
   return (
     <div className="flex flex-wrap items-center gap-1">
       <span className="mr-1 text-xs text-base-content/60">
-        {t("tags.label")}
+        <FlipText>{t("tags.label")}</FlipText>
       </span>
       {tags.length === 0 && <span className="text-base-content/60">—</span>}
       {tags.slice(0, 3).map((tag) => {
@@ -1463,7 +1609,7 @@ function StatusBadge({
               : "text-base-content/55"
         }`}
       />
-      {shown}
+      <FlipText>{shown}</FlipText>
     </span>
   );
 }
@@ -1480,7 +1626,9 @@ function Field({
   const text = value ?? "—";
   return (
     <div className="min-w-0">
-      <dt className="text-xs text-base-content/60">{label}</dt>
+      <dt className="text-xs text-base-content/60">
+        <FlipText>{label}</FlipText>
+      </dt>
       <dd
         className={`truncate text-sm ${mono ? "font-mono" : ""} ${
           value ? "" : "text-base-content/55"
