@@ -724,6 +724,22 @@ claim verifiable against the repo.**
   `tsc --noEmit && vite build` green (`docs/` rebuilt in the same change);
   design check shows no new FAILs.
 
+### Release v0.7.0
+
+- Tag `v0.7.0` pushed from `main` at `27b5138`; CI run `47293145137` green
+  across all eight jobs (prepare, five bundle jobs, flatpak, checksums —
+  the arm rust-caches from the v0.6.0 re-dispatch hit, so the whole run
+  took ~16 minutes). The **draft** release carries the full "What's changed
+  since v0.6.0" notes (arm packages, landing processor rows, language
+  dropdown) plus the CI-appended "Verifying downloads" section, and 14
+  assets — the same set as v0.6.0's arm build, stamped 0.7.0. Awaiting
+  human publish per §6.
+- Release prep (`27b5138`): manifests stamped to 0.7.0 (hero fallback
+  matches), `docs/` rebuilt, AGENTS arm-package record committed. The stale
+  `release/0.1.0` branch was fast-forwarded with the rest.
+- Verified before tagging: `main` green on tests.yml at the tagged commit
+  (typecheck, 66 Rust tests, 26 e2e); landing build green.
+
 ### Next stage: Snap Store release (researched, ready to implement)
 
 Sources: Tauri's official Snapcraft guide, Snapcraft 9 docs, a real-world
