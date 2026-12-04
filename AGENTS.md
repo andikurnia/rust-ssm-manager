@@ -680,6 +680,25 @@ claim verifiable against the repo.**
   66 Rust tests, 26 e2e); `cargo fmt --check` and clippy `-D warnings` clean
   at the tagged commit; landing `tsc --noEmit && vite build`.
 
+### Shipped this session: landing language switcher becomes a dropdown
+
+- The header's three-button language join is one daisyUI dropdown now:
+  a fixed-width trigger naming the current tongue (EN / 日本語 / 简体中文)
+  with a chevron, and a `menu` of the three beneath it (`dropdown-end`,
+  right-aligned to the trigger). Picking a language updates the trigger,
+  blurs to close the focus-based menu, and flips `<html lang>` as before;
+  the current row keeps the amber `menu-active` tint the join's active pill
+  used (`.lang-seg` rule retargeted from `.join-item.btn-active`).
+- `LANG_LABELS` / `LANG_ORDER` live next to the theme constants — labels
+  name themselves in their own tongue, which is why they never translate.
+- Verified: landing `tsc --noEmit && vite build` (`docs/` rebuilt in the
+  same change), a Playwright pass against the built `docs/` asserting the
+  menu drops below the trigger, shares its right edge, stays in viewport,
+  stacks above the hero, carries three tinted rows, and that selecting 日本語
+  updates the trigger and `<html lang>`; design check shows no new FAILs.
+  (The screenshot eyeball was blocked by a wrong-image attachment glitch —
+  verification is the DOM/computed-style assertions above.)
+
 ### Next stage: Snap Store release (researched, ready to implement)
 
 Sources: Tauri's official Snapcraft guide, Snapcraft 9 docs, a real-world

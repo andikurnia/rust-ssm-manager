@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, lazy, Suspense } from "react";
 
 import FeatureExplorer from "./FeatureExplorer";
-import { useI18n, useT } from "./i18n";
+import { useI18n, useT, type Lang } from "./i18n";
 import { GitHubIcon } from "./icons";
 import type { MsgKey } from "./locales/en";
 
@@ -13,6 +13,15 @@ const LogoScene = lazy(() => import("./LogoScene"));
 type LandingTheme = "dark" | "light";
 
 const THEME_KEY = "ssm-landing-theme";
+
+/** The shipped languages, each label naming itself in its own tongue —
+ *  which is also why they are never translated. */
+const LANG_LABELS: Record<Lang, string> = {
+  en: "EN",
+  ja: "日本語",
+  zh: "简体中文",
+};
+const LANG_ORDER: Lang[] = ["en", "ja", "zh"];
 const PAYPAL_DARK = "./assets/paypal-donate.png";
 // Derived from the dark plate: achromatic pixels inverted, blue mark kept.
 const PAYPAL_LIGHT = "./assets/paypal-donate-light.png";
@@ -322,37 +331,51 @@ export default function App() {
                 </svg>
               </button>
             </div>
-            {/* The language segment mirrors the theme one: same join, same
-                active pill, labels that name themselves in their own tongue. */}
-            <div
-              className="join join-sm lang-seg"
-              role="group"
-              aria-label={t("lang.group")}
-            >
-              <button
-                type="button"
-                className={`join-item btn btn-sm h-9 px-2.5 max-[640px]:h-11${lang === "en" ? " btn-active" : ""}`}
-                aria-pressed={lang === "en"}
-                onClick={() => setLang("en")}
+            {/* One trigger naming the current tongue, with the three choices
+                below it — the header stays one row whatever ships next. */}
+            <div className="dropdown dropdown-end lang-seg">
+              <div
+                tabIndex={0}
+                role="button"
+                className="btn btn-sm h-9 w-28 justify-between gap-1.5 px-3 max-[640px]:h-11"
+                title={t("lang.group")}
               >
-                EN
-              </button>
-              <button
-                type="button"
-                className={`join-item btn btn-sm h-9 px-2.5 max-[640px]:h-11${lang === "ja" ? " btn-active" : ""}`}
-                aria-pressed={lang === "ja"}
-                onClick={() => setLang("ja")}
+                {LANG_LABELS[lang]}
+                <svg
+                  className="h-3.5 w-3.5 opacity-60"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </div>
+              <ul
+                tabIndex={0}
+                className="menu dropdown-content z-50 mt-2 w-36 rounded-box bg-base-200 p-1 shadow-lg"
+                aria-label={t("lang.group")}
               >
-                日本語
-              </button>
-              <button
-                type="button"
-                className={`join-item btn btn-sm h-9 px-2.5 max-[640px]:h-11${lang === "zh" ? " btn-active" : ""}`}
-                aria-pressed={lang === "zh"}
-                onClick={() => setLang("zh")}
-              >
-                简体中文
-              </button>
+                {LANG_ORDER.map((code) => (
+                  <li key={code}>
+                    <button
+                      type="button"
+                      className={code === lang ? "menu-active" : undefined}
+                      aria-pressed={code === lang}
+                      onClick={(event) => {
+                        setLang(code);
+                        // Focus-based dropdown: leaving the trigger closes it.
+                        event.currentTarget.blur();
+                      }}
+                    >
+                      {LANG_LABELS[code]}
+                    </button>
+                  </li>
+                ))}
+              </ul>
             </div>
             <a
               className="btn btn-outline btn-sm gap-2 h-9 max-[640px]:h-11"
