@@ -11,6 +11,8 @@ export type SsmHandle = {
   emit: (event: string, payload: unknown) => void;
   readonly activeSession: string | null;
   finishSession: (sessionId?: string) => void;
+  reportLink: (change: { state: string; detail?: string }) => void;
+  setProbe: (state: string, detail?: string) => void;
   sendOutput: (sessionId: string, text: string) => void;
   hasListener: (event: string) => boolean;
 };
@@ -26,11 +28,37 @@ export const test = base.extend<{
     goto: () => Promise<void>;
     /** Ends the session the UI is watching, once it is live. */
     endSession: () => Promise<void>;
+    /** Reports the watched session's link state, once it is live. */
+    reportLink: (link: { state: string; detail?: string }) => Promise<void>;
+    /** Flips what `probe_aws` reports from here on. */
+    setProbe: (state: string, detail?: string) => Promise<void>;
     page: Page;
   };
 }>({
   mock: async ({ page }, use) => {
     let scenario: MockScenario | null = null;
+
+    /** Resolves to the pty id once the app has subscribed to `event` and the
+     *  pane has resized it — `listen()` is a promise and the id arrives
+     *  asynchronously, so emitting before either would be silently lost. */
+    const watchedSession = (event: string) =>
+      expect
+        .poll(() =>
+          page.evaluate(
+            (name) => {
+              const ssm = (window as unknown as { __SSM__: SsmHandle }).__SSM__;
+              return ssm.hasListener(name) && ssm.activeSession !== null;
+            },
+            event,
+          ),
+        )
+        .toBe(true)
+        .then(() =>
+          page.evaluate(() => {
+            const ssm = (window as unknown as { __SSM__: SsmHandle }).__SSM__;
+            return ssm.activeSession;
+          }),
+        );
 
     await use({
       page,
@@ -45,31 +73,31 @@ export const test = base.extend<{
         await page.goto("/");
       },
       async endSession() {
-        // `listen()` is a promise and the pty id arrives asynchronously, so
-        // wait until the app has both subscribed and started watching a
-        // session — emitting before either would be silently lost.
-        const sessionId = await expect
-          .poll(() =>
-            page.evaluate(() => {
-              const ssm = (window as unknown as { __SSM__: SsmHandle }).__SSM__;
-              return ssm.hasListener("ssm-session-ended")
-                ? ssm.activeSession
-                : null;
-            }),
-          )
-          .not.toBeNull()
-          .then(() =>
-            page.evaluate(() => {
-              const ssm = (window as unknown as { __SSM__: SsmHandle }).__SSM__;
-              return ssm.activeSession;
-            }),
-          );
-
+        const sessionId = await watchedSession("ssm-session-ended");
         await page.evaluate((id) => {
           (window as unknown as { __SSM__: SsmHandle }).__SSM__.finishSession(
             id ?? undefined,
           );
         }, sessionId);
+      },
+      async reportLink(link) {
+        await watchedSession("ssm-connection-status");
+        await page.evaluate((change) => {
+          (window as unknown as { __SSM__: SsmHandle }).__SSM__.reportLink(
+            change,
+          );
+        }, link);
+      },
+      async setProbe(state, detail) {
+        await page.evaluate(
+          ({ next, extra }) => {
+            (window as unknown as { __SSM__: SsmHandle }).__SSM__.setProbe(
+              next,
+              extra,
+            );
+          },
+          { next: state, extra: detail },
+        );
       },
     });
   },

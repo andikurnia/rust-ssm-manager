@@ -181,6 +181,21 @@ export const zh: Record<MsgKey, string> = {
   "terminal.connecting": "正在连接 {{target}}…",
   "terminal.startingSignIn": "正在启动登录命令…",
 
+  // Session link monitor
+  "link.dead": "此会话已结束",
+  "link.deadBody": "AWS 已不再列出该会话，因此您输入的内容无法到达实例。",
+  "link.unreachable": "无法连接到 AWS",
+  "link.unreachableBody": "会话可能仍然存活。请检查网络后重试。",
+  "link.auth": "AWS 拒绝了此配置文件的凭据",
+  "link.authBody": "请从登录页面重新登录以继续使用此配置文件。",
+  "link.closeSession": "关闭会话",
+  "link.probing": "检查中…",
+
+  // Profile reachability
+  "reach.unreachable": "无法连接到 AWS",
+  "reach.unreachableBody":
+    "对 AWS 的请求正在失败，因此此列表可能已过期。请检查网络后重试。",
+
   // Login rail
   "login.checking": "正在检查会话…",
   "login.credsFoot": "凭证来自本地 AWS CLI 缓存。",

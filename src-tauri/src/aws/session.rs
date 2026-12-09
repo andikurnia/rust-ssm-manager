@@ -212,7 +212,10 @@ pub async fn describe_status(
         .await
         .map_err(|err| client::classify_error(profile, &err))?;
 
-    Ok(out.sessions().first().and_then(|found| found.status().cloned()))
+    Ok(out
+        .sessions()
+        .first()
+        .and_then(|found| found.status().cloned()))
 }
 
 /// Ends a session server-side.

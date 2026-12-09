@@ -175,6 +175,35 @@ export const startSession = (
 ) =>
   invoke<string>("start_session", { profile, region, target, onOutput });
 
+/** The event the backend emits when a watched session's link changes.
+ *  The payload carries the pty id, so each pane filters on its own. */
+export const CONNECTION_EVENT = "ssm-connection-status";
+
+/** What one background probe proved about a live session's link.
+ *  Mirrors `aws::monitor::Link`; `dead` means AWS no longer lists it. */
+export type Link = "ok" | "dead" | "unreachable" | "auth";
+
+export type ConnectionChange = {
+  id: string;
+  state: Link;
+  /** Human wording for the failure; absent while healthy. */
+  detail?: string;
+};
+
+/** What one background probe proved about the profile's reachability.
+ *  Mirrors `ProbeState`; a refusal AWS *answered* still reports `ok`,
+ *  because reachability is proven either way. */
+export type ProbeState = "ok" | "unreachable" | "auth";
+
+export type ProbeResult = {
+  state: ProbeState;
+  detail?: string;
+};
+
+/** One cheap call that proves this profile can talk to AWS right now. */
+export const probeAws = (profile: string, region: string | null) =>
+  invoke<ProbeResult>("probe_aws", { profile, region });
+
 export const ptyWrite = (sessionId: string, data: string) =>
   invoke<void>("pty_write", { sessionId, data });
 

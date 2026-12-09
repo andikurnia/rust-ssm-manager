@@ -185,6 +185,24 @@ export const en = {
   "terminal.connecting": "Connecting to {{target}}…",
   "terminal.startingSignIn": "Starting the sign-in command…",
 
+  // Session link monitor — the background poll's verdict on one open session
+  "link.dead": "This session has ended",
+  "link.deadBody":
+    "AWS no longer lists it, so what you type no longer reaches the instance.",
+  "link.unreachable": "AWS cannot be reached",
+  "link.unreachableBody":
+    "The session may still be alive. Check your network, then retry.",
+  "link.auth": "AWS refused this profile's credentials",
+  "link.authBody":
+    "Sign in again from the login page to keep using this profile.",
+  "link.closeSession": "Close session",
+  "link.probing": "Checking…",
+
+  // Profile reachability — the background probe behind the workspace
+  "reach.unreachable": "AWS cannot be reached",
+  "reach.unreachableBody":
+    "Requests to AWS are failing, so this list may be stale. Check your network, then retry.",
+
   // Login rail
   "login.checking": "Checking session…",
   "login.credsFoot": "Credentials come from your local AWS CLI caches.",

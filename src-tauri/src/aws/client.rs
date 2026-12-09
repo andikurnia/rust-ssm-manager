@@ -143,10 +143,7 @@ fn is_auth_code(code: &str) -> bool {
 pub fn is_permission_code(code: &str) -> bool {
     matches!(
         code,
-        "AccessDeniedException"
-            | "AccessDenied"
-            | "UnauthorizedOperation"
-            | "ForbiddenException"
+        "AccessDeniedException" | "AccessDenied" | "UnauthorizedOperation" | "ForbiddenException"
     )
 }
 
@@ -289,9 +286,7 @@ mod tests {
         // No HTTP response: the network, not AWS, is the problem.
         assert_eq!(
             classify("dev", "", true, "connection refused"),
-            ProbeFailure::Unreachable(
-                "connection refused (profile 'dev')".to_string()
-            )
+            ProbeFailure::Unreachable("connection refused (profile 'dev')".to_string())
         );
 
         // A refusal that is really the credentials gives the remediation

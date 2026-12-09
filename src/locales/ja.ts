@@ -182,6 +182,23 @@ export const ja: Record<MsgKey, string> = {
   "terminal.connecting": "{{target}} に接続中…",
   "terminal.startingSignIn": "サインインコマンドを起動中…",
 
+  // Session link monitor
+  "link.dead": "このセッションは終了しました",
+  "link.deadBody":
+    "AWS がセッションを一覧から削除したため、入力がインスタンスに届きません。",
+  "link.unreachable": "AWS に接続できません",
+  "link.unreachableBody":
+    "セッションは生きている可能性があります。ネットワークを確認して再試行してください。",
+  "link.auth": "AWS がこのプロファイルの資格情報を拒否しました",
+  "link.authBody": "ログインページから再度サインインしてください。",
+  "link.closeSession": "セッションを閉じる",
+  "link.probing": "確認中…",
+
+  // Profile reachability
+  "reach.unreachable": "AWS に接続できません",
+  "reach.unreachableBody":
+    "AWS へのリクエストが失敗しているため、この一覧が古くなっている可能性があります。ネットワークを確認して再試行してください。",
+
   // Login rail
   "login.checking": "セッションを確認中…",
   "login.credsFoot": "資格情報はローカルの AWS CLI キャッシュから取得します。",

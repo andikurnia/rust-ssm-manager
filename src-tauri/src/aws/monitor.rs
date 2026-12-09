@@ -80,12 +80,9 @@ pub fn watch_session(
                 // No reading means AWS answered with something that says
                 // nothing about this session (throttling, an unrelated
                 // refusal); the last state stands.
-                let Some(reading) = tauri::async_runtime::block_on(probe(
-                    &profile,
-                    &region,
-                    &target,
-                    &session_id,
-                )) else {
+                let Some(reading) =
+                    tauri::async_runtime::block_on(probe(&profile, &region, &target, &session_id))
+                else {
                     continue;
                 };
 

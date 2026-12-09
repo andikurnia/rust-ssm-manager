@@ -6,8 +6,19 @@ import { FitAddon } from "@xterm/addon-fit";
 import { Terminal as XTerm } from "@xterm/xterm";
 import { useEffect, useRef, useState } from "react";
 
-import { ptyKill, ptyResize, ptyWrite, runSignIn, startSession } from "../api";
+import {
+  CONNECTION_EVENT,
+  probeAws,
+  ptyKill,
+  ptyResize,
+  ptyWrite,
+  runSignIn,
+  startSession,
+  type ConnectionChange,
+  type Link,
+} from "../api";
 import { useT } from "../i18n";
+import { Icon } from "./Chrome";
 import FlipText from "./FlipText";
 
 type SessionProps = {
@@ -32,6 +43,10 @@ type SignInProps = {
 
 type Props = SessionProps | SignInProps;
 
+/** The link states worth showing a banner for. `ok` clears the banner, so it
+ *  never appears in one — and that makes the copy lookup total. */
+type LinkProblem = Exclude<Link, "ok">;
+
 export default function Terminal(props: Props) {
   const { mode, profile, onEnded } = props;
   const t = useT();
@@ -53,6 +68,18 @@ export default function Terminal(props: Props) {
   const authErrorRef = useRef(props.onAuthError);
   authErrorRef.current = props.onAuthError;
 
+  /** The monitor's latest reading for this pane's session. Null means healthy:
+   *  the backend only speaks when the link changes, so the pane opens on the
+   *  same assumption it does. */
+  const [link, setLink] = useState<{
+    state: LinkProblem;
+    detail?: string;
+  } | null>(null);
+  const [probing, setProbing] = useState(false);
+  /** Set once this session's credential refusal has been reported, so a monitor
+   *  that repeats it on every poll cannot re-open the notice. */
+  const authNotified = useRef(false);
+
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
@@ -60,6 +87,12 @@ export default function Terminal(props: Props) {
     let disposed = false;
     let sessionId: string | null = null;
     let resizeTimer: number | undefined;
+
+    // A re-run opens a different session, so whatever the last one reported
+    // no longer applies to this pane.
+    setLink(null);
+    setProbing(false);
+    authNotified.current = false;
 
     const term = new XTerm({
       fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
@@ -114,6 +147,25 @@ export default function Terminal(props: Props) {
       if (event.payload === sessionId) endedRef.current();
     });
 
+    const unlistenLink = listen<ConnectionChange>(
+      CONNECTION_EVENT,
+      (event) => {
+        const change = event.payload;
+        // Filter on the pty id exactly as the ended listener does: the
+        // monitor watches every open session, this pane owns one.
+        if (change.id !== sessionId) return;
+        if (change.state === "auth" && change.detail && !authNotified.current) {
+          authNotified.current = true;
+          authErrorRef.current?.(change.detail);
+        }
+        setLink(
+          change.state === "ok"
+            ? null
+            : { state: change.state, detail: change.detail },
+        );
+      },
+    );
+
     const observer = new ResizeObserver(() => {
       window.clearTimeout(resizeTimer);
       resizeTimer = window.setTimeout(() => {
@@ -133,14 +185,101 @@ export default function Terminal(props: Props) {
       observer.disconnect();
       dataSubscription.dispose();
       void unlisten.then((unsub) => unsub());
+      void unlistenLink.then((unsub) => unsub());
       term.dispose();
       if (sessionId) void ptyKill(sessionId).catch(() => {});
     };
   }, [mode, profile, region, target]);
 
+  /**
+   * Probes now instead of waiting for the monitor's next poll, so a network
+   * that came back can be confirmed without a click loop. The answer is
+   * applied to the banner directly: the monitor only re-emits on a change,
+   * so it may still be reporting the old link for up to a poll.
+   */
+  const retry = async () => {
+    if (probing) return;
+    setProbing(true);
+    try {
+      const result = await probeAws(profile, region);
+      if (result.state === "auth") {
+        if (result.detail && !authNotified.current) {
+          authNotified.current = true;
+          authErrorRef.current?.(result.detail);
+        }
+        setLink({ state: "auth", detail: result.detail });
+        return;
+      }
+      setLink(
+        result.state === "ok"
+          ? null
+          : { state: result.state, detail: result.detail },
+      );
+    } catch {
+      // A probe that fails itself leaves the banner untouched; the monitor's
+      // next poll owns reporting it.
+    } finally {
+      setProbing(false);
+    }
+  };
+
+  const linkCopy: Record<LinkProblem, { title: string; body: string }> = {
+    dead: { title: t("link.dead"), body: t("link.deadBody") },
+    unreachable: {
+      title: t("link.unreachable"),
+      body: t("link.unreachableBody"),
+    },
+    auth: { title: t("link.auth"), body: t("link.authBody") },
+  };
+
   return (
-    <div className="relative h-full w-full">
-      <div ref={hostRef} className="h-full w-full overflow-hidden" />
+    <div className="relative flex h-full w-full flex-col">
+      {link && (
+        <div className="flex flex-wrap items-start gap-3 border-b border-base-300/60 bg-base-200 px-3 py-2">
+          <Icon
+            name="alertTriangle"
+            className="mt-0.5 size-4 shrink-0 text-base-content/70"
+          />
+          {/* Live region only: the monitor repeats itself on every poll, and
+              the action buttons must not be re-announced with it. */}
+          <div aria-live="polite" className="min-w-0 flex-1 text-sm">
+            <p className="font-medium">
+              <FlipText>{linkCopy[link.state].title}</FlipText>
+            </p>
+            <p className="text-xs text-base-content/70">
+              <FlipText>{linkCopy[link.state].body}</FlipText>
+            </p>
+            {link.detail && (
+              <p
+                className="mt-1 truncate font-mono text-xs text-base-content/60"
+                title={link.detail}
+              >
+                {link.detail}
+              </p>
+            )}
+          </div>
+          {link.state === "unreachable" ? (
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => void retry()}
+              disabled={probing}
+            >
+              <Icon name="refresh" className="size-3.5" />
+              <FlipText>{probing ? t("link.probing") : t("action.retry")}</FlipText>
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => onEnded()}
+            >
+              <FlipText>{t("link.closeSession")}</FlipText>
+            </button>
+          )}
+        </div>
+      )}
+      <div ref={hostRef} className="min-h-0 w-full flex-1 overflow-hidden" />
       {connecting && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-base-100/80 text-sm text-base-content/60">
           <span className="loading loading-spinner loading-md" />

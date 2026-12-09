@@ -740,6 +740,49 @@ claim verifiable against the repo.**
 - Verified before tagging: `main` green on tests.yml at the tagged commit
   (typecheck, 66 Rust tests, 26 e2e); landing build green.
 
+### Shipped this session: background session-link and reachability checks
+
+Work lives on branch `feat/session-link-monitor`, pushed but **not** merged
+into `dev` — it was cut so it could be continued off-site.
+
+- **Session link monitor** (`src-tauri/src/aws/monitor.rs`): one thread per
+  live PTY polls `DescribeSessions` every 10s and emits
+  `ssm-connection-status` (`{id, state, detail?}`, `state` ∈ `ok` / `dead` /
+  `unreachable` / `auth`) only when the link changes, then stops itself once
+  `PtyRegistry::contains` says the pty is gone. A policy that forbids
+  `DescribeSessions` falls back to `DescribeInstanceInformation`'s ping
+  (Online = ok, anything else = dead). Started from `pty::start_session`.
+- **Probe plumbing** (`aws/client.rs`): `ProbeFailure` split into
+  `Unreachable` / `Auth` / `Service { code, message }`, with `is_auth_code`
+  and `is_permission_code` shared by `explain()` and `classify()` so the
+  message and the classification can never disagree about an error.
+- **Profile reachability**: `probe_aws` (`lib.rs`) over `instances::probe` —
+  one cheap `DescribeInstanceInformation` page. A refusal AWS *answered*
+  still reports `ok`, because reachability is proven either way.
+- **Frontend**: `api.ts` gains `probeAws`, `CONNECTION_EVENT`, and the
+  `Link` / `ConnectionChange` / `ProbeResult` types mirroring Rust.
+  `Terminal.tsx` subscribes, filters on its pty id, and renders a strip
+  above the terminal — `dead` → "Close session", `unreachable` → detail plus
+  "Retry" (re-probes at once rather than waiting a poll), `auth` → routed to
+  `noteAuthFailure` exactly once behind a ref, so the credential notice
+  appears when the pane closes. `App.tsx` runs `probeAws` every 60s and on
+  `visibilitychange`, showing a workspace banner for `unreachable` and
+  routing `auth` through `noteAuthFailure`; the state clears on profile
+  switch or readiness drop. `noteAuthFailure` is reached through a ref so
+  the probe effect does not restart on every readiness re-check.
+- **i18n**: `link.*` and `reach.*` keys in en/ja/zh. The banner's action is
+  `link.closeSession` ("Close session"), deliberately distinct from the
+  header's `action.close` so the two buttons are separately addressable.
+- **e2e**: `MockScenario` gains `probeState` / `probeDetail`; the fixture
+  gains `mock.reportLink()` — waits for the subscription and the pty id
+  before emitting, exactly as `endSession` does — and `mock.setProbe()`.
+  Five new tests cover the dead banner and its close, the unreachable
+  banner and its retry, `auth` landing on the credential notice, the
+  workspace banner and its retry, and the absence of a banner when healthy.
+- Verified: `pnpm test` green (typecheck, 75 Rust tests, 31 e2e),
+  `cargo fmt --check`, clippy `-D warnings`. Nothing here was exercised
+  against a live AWS account in this session.
+
 ### Next stage: Snap Store release (researched, ready to implement)
 
 Sources: Tauri's official Snapcraft guide, Snapcraft 9 docs, a real-world

@@ -94,7 +94,10 @@ impl PtyRegistry {
     /// Whether a session is still open — how the connection monitor learns
     /// its watch is no longer needed without holding a lock across polls.
     pub(crate) fn contains(&self, id: &str) -> bool {
-        self.sessions.lock().expect("session registry").contains_key(id)
+        self.sessions
+            .lock()
+            .expect("session registry")
+            .contains_key(id)
     }
 }
 
@@ -141,14 +144,7 @@ pub async fn start_session(
         Ok(id) => {
             // The plugin can hang after its data channel drops, leaving a
             // shell that looks alive; the watch reports the server's view.
-            monitor::watch_session(
-                app,
-                id.clone(),
-                profile,
-                region,
-                target,
-                started.session_id,
-            );
+            monitor::watch_session(app, id.clone(), profile, region, target, started.session_id);
             Ok(id)
         }
         Err(err) => {

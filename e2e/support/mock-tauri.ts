@@ -24,6 +24,12 @@ export type MockScenario = {
   /** When set, the instance requests refuse with this credential error —
    *  the refusal path every token request shares. */
   authError?: string;
+  /** What `probe_aws` reports; defaults to "ok", so a test has to opt into
+   *  an outage to see the reachability banner. */
+  probeState?: "ok" | "unreachable" | "auth";
+  /** Wording a non-ok probe carries. Falls back to a state-appropriate
+   *  message so `isAuthError` still recognises an auth refusal. */
+  probeDetail?: string;
 };
 
 export type InstalledMock = {
@@ -33,6 +39,10 @@ export type InstalledMock = {
   emit: (event: string, payload: unknown) => void;
   /** Ends the given session, or every open session when no id is passed. */
   finishSession: (sessionId?: string) => void;
+  /** Reports the watched session's link state, as the Rust monitor does. */
+  reportLink: (change: { state: string; detail?: string }) => void;
+  /** Changes what `probe_aws` reports from here on. */
+  setProbe: (state: string, detail?: string) => void;
   /** Text pushed to a session's output channel before it ends. */
   sendOutput: (sessionId: string, text: string) => void;
 };
@@ -220,6 +230,21 @@ export function installTauriMock(scenario: MockScenario) {
       case "open_connect_terminal":
         return null;
 
+      case "probe_aws": {
+        const state = scenario.probeState ?? "ok";
+        if (state === "ok") return { state };
+        // The auth wording has to survive `isAuthError` on the frontend, so
+        // the fallback is the sentence Rust's `explain()` would produce.
+        return {
+          state,
+          detail:
+            scenario.probeDetail ??
+            (state === "auth"
+              ? "Credentials for profile 'default' are not usable (ExpiredToken: The provided token has expired). Run `aws sso login --profile default` and try again."
+              : "connection refused"),
+        };
+      }
+
       case "start_session":
       case "run_sign_in": {
         const id = `pty-${state.nextSession++}`;
@@ -316,6 +341,22 @@ export function installTauriMock(scenario: MockScenario) {
     finishSession: (sessionId?: string) => {
       const ids = sessionId ? [sessionId] : [...state.sessions.keys()];
       for (const id of ids) finishSession(id);
+    },
+    /** Reports the watched session's link state, exactly as the Rust monitor
+     *  does — the pty id is the session the UI is resizing. */
+    reportLink: (change: { state: string; detail?: string }) => {
+      if (state.activeSession !== null) {
+        emitEvent("ssm-connection-status", {
+          id: state.activeSession,
+          ...change,
+        });
+      }
+    },
+    /** Flips what `probe_aws` reports, so a test can end an outage before
+     *  clicking Retry. */
+    setProbe: (probeState: string, probeDetail?: string) => {
+      scenario.probeState = probeState as MockScenario["probeState"];
+      scenario.probeDetail = probeDetail;
     },
     sendOutput,
     /** Whether the app has subscribed to an event yet — `listen` is async, so

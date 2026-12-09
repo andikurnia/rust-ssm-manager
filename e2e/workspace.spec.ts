@@ -403,3 +403,100 @@ test.describe("terminal", () => {
     await expect(dialog).toBeHidden();
   });
 });
+
+test.describe("session link monitor", () => {
+  test("a session AWS no longer lists offers to close it", async ({ mock }) => {
+    mock.load(readyScenario());
+    await mock.goto();
+
+    const row = mock.page.getByRole("row").filter({ hasText: "web-01" });
+    await row.getByRole("button", { name: "Connect" }).click();
+    await expect(mock.page.getByText(/default · us-east-1/)).toBeVisible();
+
+    await mock.reportLink({ state: "dead" });
+    await expect(mock.page.getByText("This session has ended")).toBeVisible();
+
+    // The shell still looks alive, so the pane stays up until the user
+    // acts on the banner rather than closing itself behind their typing.
+    await mock.page.getByRole("button", { name: "Close session" }).click();
+    await expect(mock.page.getByText(/default · us-east-1/)).toBeHidden();
+  });
+
+  test("an unreachable link explains itself and retries", async ({ mock }) => {
+    mock.load(readyScenario());
+    await mock.goto();
+
+    const row = mock.page.getByRole("row").filter({ hasText: "web-01" });
+    await row.getByRole("button", { name: "Connect" }).click();
+    await expect(mock.page.getByText(/default · us-east-1/)).toBeVisible();
+
+    await mock.reportLink({
+      state: "unreachable",
+      detail: "connection refused",
+    });
+    await expect(mock.page.getByText("AWS cannot be reached")).toBeVisible();
+    await expect(mock.page.getByText("connection refused")).toBeVisible();
+
+    // The default probe answers "ok", so Retry proves the button actually
+    // re-probes instead of just dismissing the banner.
+    await mock.page.getByRole("button", { name: "Retry" }).click();
+    await expect(mock.page.getByText("AWS cannot be reached")).toBeHidden();
+    await expect(mock.page.getByText(/default · us-east-1/)).toBeVisible();
+  });
+
+  test("a refused credential reaches the sign-in notice", async ({ mock }) => {
+    mock.load(readyScenario());
+    await mock.goto();
+
+    const row = mock.page.getByRole("row").filter({ hasText: "web-01" });
+    await row.getByRole("button", { name: "Connect" }).click();
+    await expect(mock.page.getByText(/default · us-east-1/)).toBeVisible();
+
+    await mock.reportLink({
+      state: "auth",
+      detail:
+        "Credentials for profile 'default' are not usable (ExpiredToken: token expired).",
+    });
+    await expect(
+      mock.page.getByText("AWS refused this profile's credentials", {
+        exact: true,
+      }),
+    ).toBeVisible();
+
+    // The notice sits behind this pane, so closing it is what reveals the
+    // instruction the refusal routed to.
+    await mock.page.getByRole("button", { name: "Close session" }).click();
+    await expect(
+      mock.page.getByRole("dialog", { name: "Sign in again" }),
+    ).toBeVisible();
+  });
+});
+
+test.describe("profile reachability", () => {
+  test("a profile that cannot reach AWS shows the workspace banner", async ({
+    mock,
+  }) => {
+    const scenario = readyScenario();
+    scenario.probeState = "unreachable";
+    scenario.probeDetail = "network is unreachable";
+    mock.load(scenario);
+    await mock.goto();
+
+    await expect(mock.page.getByText("AWS cannot be reached")).toBeVisible();
+    await expect(mock.page.getByText("network is unreachable")).toBeVisible();
+
+    // Ending the outage before clicking Retry proves the button re-probes
+    // rather than only hiding the banner.
+    await mock.setProbe("ok");
+    await mock.page.getByRole("button", { name: "Retry" }).click();
+    await expect(mock.page.getByText("AWS cannot be reached")).toBeHidden();
+  });
+
+  test("a healthy profile shows no banner at all", async ({ mock }) => {
+    mock.load(readyScenario());
+    await mock.goto();
+
+    await expect(mock.page.getByText("web-01").first()).toBeVisible();
+    await expect(mock.page.getByText("AWS cannot be reached")).toHaveCount(0);
+  });
+});

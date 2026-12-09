@@ -18,9 +18,11 @@ import {
   listRegions,
   logoutProfile,
   openConnectTerminal,
+  probeAws,
   searchInstances,
   type AwsEnv,
   type InstanceTag,
+  type ProbeResult,
   type Profile,
   type ProfileCheck,
   type SsmInstance,
@@ -86,6 +88,11 @@ const TIMEZONE =
 /** setTimeout accepts at most a 32-bit delay; tokens can outlive it. */
 const MAX_TIMEOUT_MS = 2_147_483_647;
 
+/** Background reachability cadence: slow enough to be a rounding error
+ *  against SSM's request quota, fast enough that a dropped network is
+ *  noticed while the user is still at the keyboard. */
+const PROBE_INTERVAL_MS = 60_000;
+
 export default function App() {
   const { t, lang } = useI18n();
   const [env, setEnv] = useState<AwsEnv | null>(null);
@@ -108,6 +115,9 @@ export default function App() {
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [instancesError, setInstancesError] = useState<string | null>(null);
+  /** The background probe's answer when AWS could not be reached at all.
+   *  Null while AWS answers, so the banner exists only during an outage. */
+  const [reach, setReach] = useState<ProbeResult | null>(null);
   const [instancesBusy, setInstancesBusy] = useState(false);
   const [reloadNonce, setReloadNonce] = useState(0);
   const [query, setQuery] = useState("");
@@ -236,6 +246,12 @@ export default function App() {
     },
     [recheck, profile, check, authFailed],
   );
+
+  // Held in a ref so the background probe's effect does not restart every
+  // time this callback's own dependencies change — each readiness re-check
+  // would otherwise reset the poll timer from zero.
+  const authFailureRef = useRef(noteAuthFailure);
+  authFailureRef.current = noteAuthFailure;
 
   /** The refusal popup's only action: close it, then hand the gate the
    *  message so the login page reports what happened. */
@@ -433,6 +449,72 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [check, recheck]);
 
+  // Background reachability: one cheap call on a slow cadence, plus one
+  // whenever the window returns to the foreground, so a laptop that slept or
+  // lost its network is noticed without a click. Only a transport failure
+  // earns the banner — a refusal AWS *answered* still proves the network is
+  // fine, and a credential refusal already routes through noteAuthFailure.
+  useEffect(() => {
+    if (!selected || !region || !check?.ready) {
+      setReach(null);
+      return;
+    }
+
+    let cancelled = false;
+    let running = false;
+    let timer: number | undefined;
+
+    const schedule = () => {
+      if (!cancelled) timer = window.setTimeout(() => void run(), PROBE_INTERVAL_MS);
+    };
+
+    const run = async () => {
+      // A foreground wake-up can land while a poll is still in flight;
+      // skipping it keeps one timer chain rather than two racing.
+      if (cancelled || running) return;
+      running = true;
+
+      let outcome: ProbeResult | null = null;
+      try {
+        outcome = await probeAws(selected, region);
+      } catch (cause) {
+        if (!cancelled) authFailureRef.current(cause);
+      }
+      running = false;
+
+      if (cancelled || !outcome) {
+        schedule();
+        return;
+      }
+      if (outcome.state === "auth") {
+        // The credential notice owns the screen from here; probing further
+        // would only repeat a refusal the user must act on first.
+        setReach(null);
+        authFailureRef.current(outcome.detail ?? "");
+        return;
+      }
+      setReach(outcome.state === "ok" ? null : outcome);
+      schedule();
+    };
+
+    const onVisible = () => {
+      if (document.visibilityState !== "visible") return;
+      // The pending tick would fire on top of this one; drop it and probe
+      // now, since coming back to the window is exactly the moment worth
+      // checking.
+      window.clearTimeout(timer);
+      void run();
+    };
+
+    void run();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [selected, region, check?.ready]);
+
   // A sign-in that made the profile ready closes its own terminal pane, which
   // is the return half of the redirect: login page → sign-in → main app. A
   // pending auth failure keeps it open — the check can still claim `ready`
@@ -541,6 +623,23 @@ export default function App() {
     setQuery("");
     setActiveQuery("");
     setReloadNonce((nonce) => nonce + 1);
+  };
+
+  /** The reachability banner's Retry: probe now instead of waiting for the
+   *  background loop's next tick. */
+  const retryReach = async () => {
+    if (!selected || !region) return;
+    try {
+      const result = await probeAws(selected, region);
+      if (result.state === "auth") {
+        setReach(null);
+        noteAuthFailure(result.detail ?? "");
+        return;
+      }
+      setReach(result.state === "ok" ? null : result);
+    } catch (cause) {
+      noteAuthFailure(cause);
+    }
   };
 
   /** Clicking a tag runs it as a search: `key=value` narrows to that tag, and
@@ -884,6 +983,42 @@ export default function App() {
 
               {region && (
                 <>
+
+                    {reach && (
+                      <div className="alert alert-warning alert-soft flex flex-wrap items-center gap-3 text-sm">
+                        <Icon
+                          name="alertTriangle"
+                          className="size-4 shrink-0"
+                        />
+                        {/* Live region only: the probe repeats itself on every
+                            tick, and the Retry button must not be
+                            re-announced with it. */}
+                        <div aria-live="polite" className="min-w-0 flex-1">
+                          <p className="font-medium">
+                            <FlipText>{t("reach.unreachable")}</FlipText>
+                          </p>
+                          <p className="text-xs text-base-content/70">
+                            <FlipText>{t("reach.unreachableBody")}</FlipText>
+                          </p>
+                          {reach.detail && (
+                            <p
+                              className="mt-1 truncate font-mono text-xs text-base-content/60"
+                              title={reach.detail}
+                            >
+                              {reach.detail}
+                            </p>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          className="btn btn-sm shrink-0"
+                          onClick={() => void retryReach()}
+                        >
+                          <Icon name="refresh" className="size-3.5" />
+                          <FlipText>{t("action.retry")}</FlipText>
+                        </button>
+                      </div>
+                    )}
 
                     {instancesError && (
                       <div
