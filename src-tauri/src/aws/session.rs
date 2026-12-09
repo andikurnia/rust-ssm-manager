@@ -10,6 +10,8 @@ use std::path::PathBuf;
 
 use serde::Serialize;
 
+use aws_sdk_ssm::types::{SessionFilter, SessionFilterKey, SessionStatus};
+
 use super::client;
 use super::profiles::shell_safe;
 
@@ -180,6 +182,37 @@ pub async fn start(profile: &str, region: &str, target: &str) -> Result<Started,
         token_value: out.token_value().unwrap_or_default().to_string(),
         endpoint: endpoint_url(region),
     })
+}
+
+/// The server-side status of one session, for the connection monitor.
+///
+/// `Ok(None)` means AWS no longer lists the session at all — it is gone, not
+/// merely disconnected. Permission refusals come back as
+/// [`client::ProbeFailure::Service`] so the caller can fall back to a probe
+/// its policy allows.
+pub async fn describe_status(
+    profile: &str,
+    region: &str,
+    session_id: &str,
+) -> Result<Option<SessionStatus>, client::ProbeFailure> {
+    let config = client::load(profile, region).await;
+    let ssm = aws_sdk_ssm::Client::new(&config);
+
+    let filter = SessionFilter::builder()
+        .key(SessionFilterKey::SessionId)
+        .value(session_id)
+        .build()
+        // Both required fields are set above, so this cannot fail.
+        .expect("session filter with its key and value");
+
+    let out = ssm
+        .describe_sessions()
+        .set_filters(Some(vec![filter]))
+        .send()
+        .await
+        .map_err(|err| client::classify_error(profile, &err))?;
+
+    Ok(out.sessions().first().and_then(|found| found.status().cloned()))
 }
 
 /// Ends a session server-side.

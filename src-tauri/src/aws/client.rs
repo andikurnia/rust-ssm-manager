@@ -45,6 +45,22 @@ pub async fn load(profile: &str, region: &str) -> aws_config::SdkConfig {
         .await
 }
 
+/// A failed background probe, split the way callers act on it. Every variant
+/// carries [`explain`]'s message, so `isAuthError` on the frontend sees the
+/// same strings it does from every other command.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ProbeFailure {
+    /// The request never reached AWS: offline, DNS, proxy, timeout — or the
+    /// credentials could not even be resolved before dispatch, which the
+    /// frontend recognises from the message rather than from this state.
+    Unreachable(String),
+    /// AWS answered and refused the credentials.
+    Auth(String),
+    /// AWS answered but refused the call; `code` lets a caller pick a
+    /// different API its policy is more likely to allow.
+    Service { code: String, message: String },
+}
+
 /// Turns an SDK error into an actionable message, matching the remediation
 /// style already used by the readiness checks.
 pub fn explain<E, R>(profile: &str, err: &SdkError<E, R>) -> String
@@ -52,7 +68,20 @@ where
     E: ProvideErrorMetadata + std::error::Error + 'static,
     R: std::fmt::Debug + 'static,
 {
-    let (code, detail) = match err {
+    let (code, detail) = extract(err);
+    explain_parts(profile, &code, &detail)
+}
+
+/// The service error code and the human detail behind a failed request.
+///
+/// Split from [`explain`] so classification works from the same pieces
+/// without re-walking the error, and so both cannot drift apart.
+fn extract<E, R>(err: &SdkError<E, R>) -> (String, String)
+where
+    E: ProvideErrorMetadata + std::error::Error + 'static,
+    R: std::fmt::Debug + 'static,
+{
+    match err {
         SdkError::ServiceError(inner) => {
             let service = inner.err();
             let code = service.code().unwrap_or_default().to_string();
@@ -68,24 +97,21 @@ where
         // Transport/timeout/construction failures carry the real cause down the
         // `source()` chain — `Display` alone only says "dispatch failure".
         other => (String::new(), source_chain(other)),
-    };
+    }
+}
 
-    match code.as_str() {
-        "ExpiredTokenException"
-        | "ExpiredToken"
-        | "InvalidClientTokenId"
-        | "UnrecognizedClientException"
-        | "SignatureDoesNotMatch"
-        | "InvalidSignatureException" => format!(
+fn explain_parts(profile: &str, code: &str, detail: &str) -> String {
+    if is_auth_code(code) {
+        return format!(
             "Credentials for profile '{profile}' are not usable ({detail}). \
              Run `aws sso login --profile {profile}` and try again."
-        ),
-        "AccessDeniedException"
-        | "AccessDenied"
-        | "UnauthorizedOperation"
-        | "ForbiddenException" => {
-            format!("Not permitted ({detail}). Check the IAM policy for profile '{profile}'.")
-        }
+        );
+    }
+    if is_permission_code(code) {
+        return format!("Not permitted ({detail}). Check the IAM policy for profile '{profile}'.");
+    }
+
+    match code {
         "TargetNotConnected" => format!(
             "This node is not connected to Session Manager ({detail}). \
              Confirm the SSM Agent is running and the instance has an instance profile."
@@ -94,6 +120,64 @@ where
         _ if detail.is_empty() => format!("AWS request failed for profile '{profile}'."),
         _ => format!("{detail} (profile '{profile}')"),
     }
+}
+
+/// The codes that mean the credentials stopped working rather than the
+/// request being wrong. Shared by [`explain_parts`] and [`classify`] so the
+/// two can never disagree about what an error means.
+fn is_auth_code(code: &str) -> bool {
+    matches!(
+        code,
+        "ExpiredTokenException"
+            | "ExpiredToken"
+            | "InvalidClientTokenId"
+            | "UnrecognizedClientException"
+            | "SignatureDoesNotMatch"
+            | "InvalidSignatureException"
+    )
+}
+
+/// The codes that mean the policy forbids the call — a permission problem,
+/// not a connectivity one. Public because the session monitor falls back to
+/// a different API when it sees one.
+pub fn is_permission_code(code: &str) -> bool {
+    matches!(
+        code,
+        "AccessDeniedException"
+            | "AccessDenied"
+            | "UnauthorizedOperation"
+            | "ForbiddenException"
+    )
+}
+
+/// Classifies a failed probe from the pieces [`explain`] works from: an empty
+/// `code` with `transport` set means the request never reached AWS. Pure so
+/// the branching is unit-testable without constructing an `SdkError`.
+pub fn classify(profile: &str, code: &str, transport: bool, detail: &str) -> ProbeFailure {
+    let message = explain_parts(profile, code, detail);
+
+    if transport {
+        ProbeFailure::Unreachable(message)
+    } else if is_auth_code(code) {
+        ProbeFailure::Auth(message)
+    } else {
+        ProbeFailure::Service {
+            code: code.to_string(),
+            message,
+        }
+    }
+}
+
+/// [`classify`] with the extraction already done — what every probe call
+/// site needs after a `.map_err`.
+pub fn classify_error<E, R>(profile: &str, err: &SdkError<E, R>) -> ProbeFailure
+where
+    E: ProvideErrorMetadata + std::error::Error + 'static,
+    R: std::fmt::Debug + 'static,
+{
+    let transport = !matches!(err, SdkError::ServiceError(_));
+    let (code, detail) = extract(err);
+    classify(profile, &code, transport, &detail)
 }
 
 /// `Display` plus every nested cause, e.g. `an error occurred while loading
@@ -198,5 +282,85 @@ mod tests {
     fn error_chain_falls_back_when_everything_is_a_category() {
         let err = Wrapper("dispatch failure", Cause("other"));
         assert_eq!(source_chain(&err), "dispatch failure: other");
+    }
+
+    #[test]
+    fn classify_separates_outages_from_refusals() {
+        // No HTTP response: the network, not AWS, is the problem.
+        assert_eq!(
+            classify("dev", "", true, "connection refused"),
+            ProbeFailure::Unreachable(
+                "connection refused (profile 'dev')".to_string()
+            )
+        );
+
+        // A refusal that is really the credentials gives the remediation
+        // sentence `isAuthError` matches on the frontend. `detail` is what
+        // `extract` produces for a service error: "code: message".
+        assert_eq!(
+            classify(
+                "dev",
+                "ExpiredToken",
+                false,
+                "ExpiredToken: The provided token has expired"
+            ),
+            ProbeFailure::Auth(
+                "Credentials for profile 'dev' are not usable \
+                 (ExpiredToken: The provided token has expired). \
+                 Run `aws sso login --profile dev` and try again."
+                    .to_string()
+            )
+        );
+    }
+
+    #[test]
+    fn classify_keeps_the_code_so_callers_can_fall_back() {
+        let failure = classify("dev", "AccessDenied", false, "not allowed");
+
+        let ProbeFailure::Service { code, message } = failure else {
+            panic!("expected a service refusal");
+        };
+        assert_eq!(code, "AccessDenied");
+        assert_eq!(
+            message,
+            "Not permitted (not allowed). Check the IAM policy for profile 'dev'."
+        );
+    }
+
+    #[test]
+    fn permission_codes_are_shared_with_explain() {
+        for code in [
+            "AccessDeniedException",
+            "AccessDenied",
+            "UnauthorizedOperation",
+            "ForbiddenException",
+        ] {
+            assert!(is_permission_code(code), "{code} should be a refusal");
+            assert!(
+                explain_parts("dev", code, "no").starts_with("Not permitted"),
+                "{code} should word as a permission problem"
+            );
+        }
+        assert!(!is_permission_code("ThrottlingException"));
+        assert!(!is_permission_code(""));
+    }
+
+    #[test]
+    fn auth_codes_are_shared_with_explain() {
+        for code in [
+            "ExpiredTokenException",
+            "ExpiredToken",
+            "InvalidClientTokenId",
+            "UnrecognizedClientException",
+            "SignatureDoesNotMatch",
+            "InvalidSignatureException",
+        ] {
+            assert!(
+                explain_parts("dev", code, "detail").contains("not usable"),
+                "{code} should word as unusable credentials"
+            );
+        }
+        assert!(!is_auth_code("AccessDenied"));
+        assert!(!is_auth_code(""));
     }
 }

@@ -4,6 +4,24 @@ pub mod pty;
 
 use aws::instances::{InstancePage, SsmInstance};
 use aws::{AwsEnv, Profile, ProfileCheck};
+use serde::Serialize;
+
+/// What the background reachability probe found, in the three states the
+/// frontend acts on: show the banner, route the refusal, or stay quiet.
+#[derive(Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ProbeState {
+    Ok,
+    Unreachable,
+    Auth,
+}
+
+#[derive(Serialize)]
+pub struct ProbeResult {
+    pub state: ProbeState,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+}
 
 #[tauri::command]
 fn aws_env() -> AwsEnv {
@@ -97,6 +115,34 @@ async fn search_instances(
     aws::instances::search(&profile, &region, &query).await
 }
 
+/// The background reachability probe: one cheap call that proves this profile
+/// can talk to AWS right now. A refusal that AWS *answered* still proves the
+/// network is fine, so only transport failures report `unreachable`.
+#[tauri::command]
+async fn probe_aws(profile: String, region: Option<String>) -> ProbeResult {
+    let region = region_for(Some(&profile), region.as_deref());
+
+    match aws::instances::probe(&profile, &region).await {
+        Ok(()) => ProbeResult {
+            state: ProbeState::Ok,
+            detail: None,
+        },
+        Err(aws::client::ProbeFailure::Unreachable(detail)) => ProbeResult {
+            state: ProbeState::Unreachable,
+            detail: Some(detail),
+        },
+        Err(aws::client::ProbeFailure::Auth(detail)) => ProbeResult {
+            state: ProbeState::Auth,
+            detail: Some(detail),
+        },
+        // AWS answered and said no — reachability is proven either way.
+        Err(aws::client::ProbeFailure::Service { .. }) => ProbeResult {
+            state: ProbeState::Ok,
+            detail: None,
+        },
+    }
+}
+
 /// The `aws ssm start-session` command for a terminal the user opens
 /// themselves. Pure and I/O-free, so it can be shown in a confirmation dialog
 /// before anything is launched.
@@ -136,6 +182,7 @@ pub fn run() {
             list_regions,
             list_instances,
             search_instances,
+            probe_aws,
             connect_command,
             open_connect_terminal,
             pty::start_session,

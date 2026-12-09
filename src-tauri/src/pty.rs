@@ -16,6 +16,7 @@ use portable_pty::{CommandBuilder, MasterPty, PtySize, native_pty_system};
 use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::{AppHandle, Emitter, Manager, State};
 
+use crate::aws::monitor;
 use crate::aws::session::{self, ServerSession};
 
 /// Emitted when the child exits on its own — the user typed `exit`, the remote
@@ -89,6 +90,12 @@ impl PtyRegistry {
     fn take(&self, id: &str) -> Option<Live> {
         self.sessions.lock().expect("session registry").remove(id)
     }
+
+    /// Whether a session is still open — how the connection monitor learns
+    /// its watch is no longer needed without holding a lock across polls.
+    pub(crate) fn contains(&self, id: &str) -> bool {
+        self.sessions.lock().expect("session registry").contains_key(id)
+    }
 }
 
 /// Opens a session on `target` and returns its id.
@@ -131,7 +138,19 @@ pub async fn start_session(
             output: on_output,
         },
     ) {
-        Ok(id) => Ok(id),
+        Ok(id) => {
+            // The plugin can hang after its data channel drops, leaving a
+            // shell that looks alive; the watch reports the server's view.
+            monitor::watch_session(
+                app,
+                id.clone(),
+                profile,
+                region,
+                target,
+                started.session_id,
+            );
+            Ok(id)
+        }
         Err(err) => {
             let _ = session::terminate(&profile, &region, &started.session_id).await;
             Err(err)

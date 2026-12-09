@@ -89,6 +89,54 @@ pub async fn page(
     })
 }
 
+/// One node's ping status, the fallback probe when `DescribeSessions` is
+/// refused: `DescribeInstanceInformation` is already required for the list,
+/// so a policy that allows the workspace allows this. `None` means the
+/// target is no longer registered at all — it cannot host a live session.
+pub async fn ping_status(
+    profile: &str,
+    region: &str,
+    target: &str,
+) -> Result<Option<String>, client::ProbeFailure> {
+    let config = client::load(profile, region).await;
+    let ssm = aws_sdk_ssm::Client::new(&config);
+
+    let filter = aws_sdk_ssm::types::InstanceInformationStringFilter::builder()
+        .key("InstanceIds")
+        .values(target)
+        .build()
+        // Both required fields are set above, so this cannot fail.
+        .expect("instance filter with its key and value");
+
+    let out = ssm
+        .describe_instance_information()
+        .set_filters(Some(vec![filter]))
+        .send()
+        .await
+        .map_err(|err| client::classify_error(profile, &err))?;
+
+    Ok(out
+        .instance_information_list()
+        .first()
+        .and_then(|found| found.ping_status().map(|value| value.as_str().to_string())))
+}
+
+/// The cheapest call that proves this profile can reach AWS: one small page
+/// of the same list the workspace shows. Permission refusals surface as
+/// [`client::ProbeFailure::Service`] rather than being mistaken for an
+/// outage — AWS answered, so the network is fine.
+pub async fn probe(profile: &str, region: &str) -> Result<(), client::ProbeFailure> {
+    let config = client::load(profile, region).await;
+    let ssm = aws_sdk_ssm::Client::new(&config);
+
+    ssm.describe_instance_information()
+        .max_results(5)
+        .send()
+        .await
+        .map(|_| ())
+        .map_err(|err| client::classify_error(profile, &err))
+}
+
 /// Every managed node matching `query`.
 ///
 /// Two paths. A literal `key=value` is filtered by AWS itself as `tag:<key>`,
